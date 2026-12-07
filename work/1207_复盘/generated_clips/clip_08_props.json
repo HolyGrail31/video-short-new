@@ -5,7 +5,7 @@
   "theme": "lime",
   "renderMode": "parameterized",
   "anchorTitle": "华胜天成",
-  "subtitle": "先看假强派发雷区",
+  "subtitle": "涨3.6%成交126.5亿",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "先看假强派发雷区",
@@ -16,14 +16,14 @@
   "metricValue": "3.6%",
   "metricLabel": "先看假强派发",
   "mediaUrls": [
-    "_episode_media/1207/img_0e26229c.png",
-    "_episode_media/1207/img_d014cdb7.png",
-    "_episode_media/1207/img_8889877f.png",
-    "_episode_media/1207/img_f14bec4e.png",
-    "_episode_media/1207/img_8889877f.png",
-    "_episode_media/1207/img_f14bec4e.png",
-    "_episode_media/1207/img_0e26229c.png",
-    "_episode_media/1207/img_d014cdb7.png"
+    "_episode_media/1207/img_5ccb663f.png",
+    "_episode_media/1207/img_2067422f.png",
+    "_episode_media/1207/img_2067422f.png",
+    "_episode_media/1207/img_2067422f.png",
+    "_episode_media/1207/img_2067422f.png",
+    "_episode_media/1207/img_5ccb663f.png",
+    "_episode_media/1207/img_2067422f.png",
+    "_episode_media/1207/img_2067422f.png"
   ],
   "videoUrl": "",
   "clipIndex": 7,
@@ -77,10 +77,10 @@
   "profile": "stock",
   "tier": "S",
   "heroIndex": 0,
-  "heroUrl": "_episode_media/1207/img_0e26229c.png",
+  "heroUrl": "_episode_media/1207/img_5ccb663f.png",
   "heroTitle": "华胜天成",
-  "heroLabel": "派发雷区",
-  "bayStartFrame": 48,
+  "heroLabel": "假强雷区",
+  "bayStartFrame": 75,
   "beats": [
     {
       "f": 98,
@@ -93,26 +93,7 @@
       "kind": "metric"
     }
   ],
-  "rollcall": [
-    {
-      "f": 48,
-      "name": "华胜天成",
-      "images": [
-        "_episode_media/1207/img_d014cdb7.png",
-        "_episode_media/1207/img_0e26229c.png"
-      ]
-    }
-  ],
-  "bayVariant": "rollcall",
-  "worldStage": {
-    "enabled": true,
-    "leadFrames": 22,
-    "preMax": 4,
-    "blur": 7.0,
-    "opacity": 0.52,
-    "tilt": 4.0,
-    "saturate": 0.82
-  },
+  "readingBayVariant": "glass-card",
   "motion": {
     "livingStill": {
       "enabled": true,

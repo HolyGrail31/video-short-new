@@ -1,11 +1,11 @@
 {
-  "shotKey": "integration-hub-map",
+  "shotKey": "neon-frame-forerun",
   "durationInFrames": 203,
-  "nativeFrames": 150,
+  "nativeFrames": 140,
   "theme": "lime",
   "renderMode": "parameterized",
-  "anchorTitle": "扩内需护城河",
-  "subtitle": "双11动销回暖叠加扩内需政策",
+  "anchorTitle": "政策护城河",
+  "subtitle": "双11回暖衔接生死开关",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "既有双11动销回暖",
@@ -17,10 +17,7 @@
   "metricValue": "",
   "metricLabel": "",
   "mediaUrls": [
-    "_episode_media/1207/img_96632b4e.jpg",
-    "_episode_media/1207/img_1b194f2e.png",
-    "_episode_media/1207/img_97ae3302.jpg",
-    "_episode_media/1207/img_96632b4e.jpg"
+    "_episode_media/1207/img_2f667a96.png"
   ],
   "videoUrl": "",
   "clipIndex": 13,
@@ -92,7 +89,7 @@
       "sheenEvery": 180,
       "sheenMax": 2,
       "travel": 14,
-      "pattern": "yaw",
+      "pattern": "tilt",
       "dir": -1
     },
     "bridge": {
@@ -101,13 +98,13 @@
       "scale": 1.03,
       "shift": 6,
       "blur": 2.5,
-      "entryStyle": "pull",
+      "entryStyle": "push",
       "handoff": true,
       "in": true,
       "out": true,
-      "inStyle": "pull",
+      "inStyle": "push",
       "inDir": 1,
-      "outStyle": "push",
+      "outStyle": "rise",
       "outDir": -1
     }
   }

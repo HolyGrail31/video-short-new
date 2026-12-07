@@ -1,22 +1,22 @@
 {
-  "shotKey": "neon-frame-orbit-drop",
+  "shotKey": "paparazzi-flash",
   "durationInFrames": 138,
   "nativeFrames": 140,
   "theme": "lime",
   "renderMode": "parameterized",
-  "anchorTitle": "借红盘派发",
-  "subtitle": "三季报亏损连发4份异动公告",
+  "anchorTitle": "亏损异动警示",
+  "subtitle": "连发4份公告借红盘派发",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "叠加前三季度亏损",
     "且连发4份异动公告",
     "纯属借红盘派发筹码",
-    "连发4份异动"
+    "叠加前三季度亏损"
   ],
   "metricValue": "",
   "metricLabel": "",
   "mediaUrls": [
-    "_episode_media/1207/img_8889877f.png"
+    "_episode_media/1207/img_2067422f.png"
   ],
   "videoUrl": "",
   "clipIndex": 9,
@@ -68,14 +68,7 @@
     }
   },
   "profile": "stock",
-  "tier": "A",
-  "beats": [
-    {
-      "f": 39,
-      "text": "连发4份异动",
-      "kind": "metric"
-    }
-  ],
+  "tier": "B",
   "motion": {
     "livingStill": {
       "enabled": true,
@@ -104,11 +97,11 @@
       "scale": 1.03,
       "shift": 6,
       "blur": 2.5,
-      "entryStyle": "slide-down",
+      "entryStyle": "flash",
       "handoff": true,
       "in": true,
       "out": true,
-      "inStyle": "slide-down",
+      "inStyle": "flash",
       "inDir": 1,
       "outStyle": "push",
       "outDir": -1

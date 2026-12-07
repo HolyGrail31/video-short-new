@@ -4,8 +4,8 @@
   "nativeFrames": 234,
   "theme": "lime",
   "renderMode": "parameterized",
-  "anchorTitle": "格尔6天5板",
-  "subtitle": "后量子催化封单5.72亿",
+  "anchorTitle": "格尔软件",
+  "subtitle": "后量子刺激走出6天5板",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "格尔软件",
@@ -13,12 +13,14 @@
     "量子迁移刺激走出6天5板",
     "早盘封单5.72亿",
     "竞价换手仅0.52%",
-    "封单5.72亿"
+    "走出6天5板"
   ],
   "metricValue": "6天",
   "metricLabel": "格尔软件受海",
   "mediaUrls": [
-    "_episode_media/1207/img_96632b4e.jpg"
+    "_episode_media/1207/img_2f667a96.png",
+    "_episode_media/1207/img_fb9e39f9.jpg",
+    "_episode_media/1207/img_0d95ab5c.png"
   ],
   "videoUrl": "",
   "clipIndex": 14,
@@ -70,19 +72,30 @@
     }
   },
   "profile": "stock",
-  "tier": "A",
+  "tier": "S",
+  "heroIndex": 0,
+  "heroUrl": "_episode_media/1207/img_2f667a96.png",
+  "heroTitle": "格尔软件",
+  "heroLabel": "生死开关",
+  "bayStartFrame": 60,
   "beats": [
     {
-      "f": 136,
-      "text": "封单5.72亿",
+      "f": 76,
+      "text": "走出6天5板",
       "kind": "metric"
     },
     {
-      "f": 182,
-      "text": "换手仅0.52%",
+      "f": 136,
+      "text": "早盘封单5.72亿",
+      "kind": "metric"
+    },
+    {
+      "f": 148,
+      "text": "竞价换手0.52%",
       "kind": "metric"
     }
   ],
+  "readingBayVariant": "glass-card",
   "motion": {
     "livingStill": {
       "enabled": true,
@@ -102,7 +115,7 @@
       "sheenEvery": 180,
       "sheenMax": 2,
       "travel": 14,
-      "pattern": "yaw",
+      "pattern": "tilt",
       "dir": 1
     },
     "bridge": {
@@ -111,14 +124,15 @@
       "scale": 1.03,
       "shift": 6,
       "blur": 2.5,
-      "entryStyle": "push",
+      "entryStyle": "rise",
       "handoff": true,
       "in": true,
       "out": true,
-      "inStyle": "push",
+      "inStyle": "rise",
       "inDir": -1,
-      "outStyle": "push",
-      "outDir": 1
+      "outStyle": "slide-down",
+      "outDir": 1,
+      "cardExit": 12
     }
   }
 }

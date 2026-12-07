@@ -4,7 +4,7 @@
   "nativeFrames": 250,
   "theme": "lime",
   "renderMode": "parameterized",
-  "anchorTitle": "缩量退潮排雷",
+  "anchorTitle": "红盘狂出24亿",
   "subtitle": "主力暗中狂抛24.29亿",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
@@ -18,11 +18,11 @@
   "metricValue": "3.6%",
   "metricLabel": "表面逆势收涨",
   "mediaUrls": [
-    "_episode_media/1207/img_d6231ad7.jpg",
-    "_episode_media/1207/img_e3e5f2f0.png",
-    "_episode_media/1207/img_fe636b8a.jpg",
-    "_episode_media/1207/img_7e9abc64.png",
-    "_episode_media/1207/img_2b129c54.png"
+    "_episode_media/1207/img_cc693f45.jpg",
+    "_episode_media/1207/img_adae5338.png",
+    "_episode_media/1207/img_c6aad7b0.png",
+    "_episode_media/1207/img_4cf9524f.png",
+    "_episode_media/1207/img_b9f18958.jpg"
   ],
   "videoUrl": "",
   "clipIndex": 0,
@@ -94,8 +94,8 @@
       "sheenEvery": 180,
       "sheenMax": 2,
       "travel": 14,
-      "pattern": "yaw",
-      "dir": 1
+      "pattern": "tilt",
+      "dir": -1
     },
     "bridge": {
       "enabled": true,
@@ -109,7 +109,7 @@
       "out": true,
       "inStyle": "pull",
       "inDir": -1,
-      "outStyle": "push",
+      "outStyle": "rise",
       "outDir": 1
     }
   }

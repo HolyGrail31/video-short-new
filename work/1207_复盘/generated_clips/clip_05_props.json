@@ -1,11 +1,11 @@
 {
-  "shotKey": "crash-zoom-punch",
+  "shotKey": "line-carry-transition",
   "durationInFrames": 202,
-  "nativeFrames": 132,
+  "nativeFrames": 190,
   "theme": "lime",
   "renderMode": "parameterized",
-  "anchorTitle": "算力双杀",
-  "subtitle": "海外AI算力遭遇业绩双杀",
+  "anchorTitle": "核心矛盾拆解",
+  "subtitle": "海外AI算力遭遇双杀",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "当前唯一核心矛盾很清晰",
@@ -16,7 +16,8 @@
   "metricValue": "",
   "metricLabel": "",
   "mediaUrls": [
-    "_episode_media/1207/img_00b641b9.jpg"
+    "_episode_media/1207/img_4890ff50.jpg",
+    "_episode_media/1207/img_f5f81fc6.jpg"
   ],
   "videoUrl": "",
   "clipIndex": 4,
@@ -97,11 +98,11 @@
       "scale": 1.03,
       "shift": 6,
       "blur": 2.5,
-      "entryStyle": "push",
+      "entryStyle": "slide-left",
       "handoff": true,
       "in": true,
       "out": true,
-      "inStyle": "push",
+      "inStyle": "slide-left",
       "inDir": -1,
       "outStyle": "push",
       "outDir": 1

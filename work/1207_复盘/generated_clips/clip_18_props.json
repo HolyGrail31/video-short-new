@@ -4,19 +4,19 @@
   "nativeFrames": 140,
   "theme": "lime",
   "renderMode": "parameterized",
-  "anchorTitle": "严防量化砸盘",
-  "subtitle": "量子后排",
+  "anchorTitle": "后排量化避险",
+  "subtitle": "量子地产军工防高开砸盘",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "量子后排",
     "明早高开严防量化砸盘",
-    "量子后排排雷",
-    "高开防砸盘"
+    "量子后排",
+    "明早高开严防量化砸盘"
   ],
   "metricValue": "",
   "metricLabel": "",
   "mediaUrls": [
-    "_episode_media/1207/img_d928a542.png"
+    "_episode_media/1207/img_b5f79717.png"
   ],
   "videoUrl": "",
   "clipIndex": 17,
@@ -68,19 +68,7 @@
     }
   },
   "profile": "stock",
-  "tier": "A",
-  "beats": [
-    {
-      "f": 12,
-      "text": "量子后排排雷",
-      "kind": "keyword"
-    },
-    {
-      "f": 42,
-      "text": "高开防砸盘",
-      "kind": "keyword"
-    }
-  ],
+  "tier": "B",
   "motion": {
     "livingStill": {
       "enabled": true,

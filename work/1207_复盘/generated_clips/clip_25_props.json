@@ -1,22 +1,22 @@
 {
-  "shotKey": "paparazzi-flash",
+  "shotKey": "crash-zoom-punch",
   "durationInFrames": 200,
-  "nativeFrames": 140,
+  "nativeFrames": 132,
   "theme": "lime",
   "renderMode": "parameterized",
-  "anchorTitle": "黄金消费避险",
-  "subtitle": "向大消费与央行黄金避险收缩",
+  "anchorTitle": "黄金避险",
+  "subtitle": "大消费防御紧盯前30分钟",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "仓位向大消费及央行连增",
-    "30分钟",
-    "仓位向大消费及央行连增",
-    "30分钟"
+    "央行连增25月",
+    "紧盯前30分钟",
+    "仓位向大消费及央行连增"
   ],
   "metricValue": "30分钟",
   "metricLabel": "仓位向大消费",
   "mediaUrls": [
-    "_episode_media/1207/img_3ebb55a1.jpg"
+    "_episode_media/1207/img_9064b9ab.jpg"
   ],
   "videoUrl": "",
   "clipIndex": 24,
@@ -68,7 +68,19 @@
     }
   },
   "profile": "stock",
-  "tier": "B",
+  "tier": "A",
+  "beats": [
+    {
+      "f": 55,
+      "text": "央行连增25月",
+      "kind": "metric"
+    },
+    {
+      "f": 125,
+      "text": "紧盯前30分钟",
+      "kind": "metric"
+    }
+  ],
   "motion": {
     "livingStill": {
       "enabled": true,
@@ -88,8 +100,8 @@
       "sheenEvery": 180,
       "sheenMax": 2,
       "travel": 14,
-      "pattern": "yaw",
-      "dir": 1
+      "pattern": "tilt",
+      "dir": -1
     },
     "bridge": {
       "enabled": true,
@@ -97,13 +109,13 @@
       "scale": 1.03,
       "shift": 6,
       "blur": 2.5,
-      "entryStyle": "flash",
+      "entryStyle": "push",
       "handoff": true,
       "in": true,
       "out": true,
-      "inStyle": "flash",
+      "inStyle": "push",
       "inDir": -1,
-      "outStyle": "push",
+      "outStyle": "slide-up",
       "outDir": 1
     }
   }

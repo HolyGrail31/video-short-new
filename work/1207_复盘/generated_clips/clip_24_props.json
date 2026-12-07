@@ -1,23 +1,23 @@
 {
-  "shotKey": "neon-frame-orbit-drop",
+  "shotKey": "scanline-assemble-flyin",
   "durationInFrames": 205,
-  "nativeFrames": 140,
+  "nativeFrames": 156,
   "theme": "lime",
   "renderMode": "parameterized",
-  "anchorTitle": "华胜红灯条件",
-  "subtitle": "低开超3%或爆量破昨开即红灯",
+  "anchorTitle": "华胜红灯警戒",
+  "subtitle": "低开或高开爆量跌破昨开",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "若低开超3%",
     "15分钟跌破昨日开盘价",
     "就是红灯",
-    "低开超3%红灯",
+    "低开超3%",
     "爆量超5.5亿"
   ],
   "metricValue": "3%",
   "metricLabel": "若低开超3%",
   "mediaUrls": [
-    "_episode_media/1207/img_00b641b9.jpg"
+    "_episode_media/1207/img_a0ce7245.png"
   ],
   "videoUrl": "",
   "clipIndex": 23,
@@ -73,7 +73,7 @@
   "beats": [
     {
       "f": 6,
-      "text": "低开超3%红灯",
+      "text": "低开超3%",
       "kind": "metric"
     },
     {
@@ -110,13 +110,13 @@
       "scale": 1.03,
       "shift": 6,
       "blur": 2.5,
-      "entryStyle": "slide-down",
+      "entryStyle": "rise",
       "handoff": true,
       "in": true,
       "out": true,
-      "inStyle": "slide-down",
+      "inStyle": "rise",
       "inDir": 1,
-      "outStyle": "flash",
+      "outStyle": "push",
       "outDir": -1
     }
   }

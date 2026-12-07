@@ -1,11 +1,11 @@
 {
-  "shotKey": "type-and-filter",
+  "shotKey": "neon-frame-orbit-drop",
   "durationInFrames": 215,
-  "nativeFrames": 73,
+  "nativeFrames": 140,
   "theme": "lime",
   "renderMode": "parameterized",
-  "anchorTitle": "格尔三道红线",
-  "subtitle": "但盘后已亮三道红线",
+  "anchorTitle": "三道异动红线",
+  "subtitle": "逼近异动线且实控人减持",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "但盘后已亮三道红线",
@@ -18,9 +18,7 @@
   "metricValue": "79.23%",
   "metricLabel": "盘后已亮三道",
   "mediaUrls": [
-    "_episode_media/1207/img_eb5fdf83.png",
-    "_episode_media/1207/img_e8cb2809.jpg",
-    "_episode_media/1207/img_d928a542.png"
+    "_episode_media/1207/img_0d95ab5c.png"
   ],
   "videoUrl": "",
   "clipIndex": 15,
@@ -72,15 +70,10 @@
     }
   },
   "profile": "stock",
-  "tier": "S",
-  "heroIndex": 0,
-  "heroUrl": "_episode_media/1207/img_eb5fdf83.png",
-  "heroTitle": "三道红线",
-  "heroLabel": "风险预警",
-  "bayStartFrame": 48,
+  "tier": "A",
   "beats": [
     {
-      "f": 64,
+      "f": 46,
       "text": "10日涨79.23%",
       "kind": "metric"
     },
@@ -88,14 +81,8 @@
       "f": 105,
       "text": "逼近100%异动",
       "kind": "metric"
-    },
-    {
-      "f": 147,
-      "text": "实控人减持",
-      "kind": "keyword"
     }
   ],
-  "readingBayVariant": "glass-card",
   "motion": {
     "livingStill": {
       "enabled": true,
@@ -115,7 +102,7 @@
       "sheenEvery": 180,
       "sheenMax": 2,
       "travel": 14,
-      "pattern": "yaw",
+      "pattern": "tilt",
       "dir": -1
     },
     "bridge": {
@@ -124,15 +111,14 @@
       "scale": 1.03,
       "shift": 6,
       "blur": 2.5,
-      "entryStyle": "push",
+      "entryStyle": "slide-down",
       "handoff": true,
       "in": true,
       "out": true,
-      "inStyle": "push",
+      "inStyle": "slide-down",
       "inDir": 1,
-      "outStyle": "push",
-      "outDir": -1,
-      "cardExit": 12
+      "outStyle": "rise",
+      "outDir": -1
     }
   }
 }

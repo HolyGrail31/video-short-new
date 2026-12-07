@@ -1,24 +1,24 @@
 {
-  "shotKey": "Gallery-Journey",
+  "shotKey": "title-demote-to-label",
   "durationInFrames": 245,
-  "nativeFrames": 240,
+  "nativeFrames": 246,
   "theme": "lime",
   "renderMode": "parameterized",
-  "anchorTitle": "英伟达排雷区",
-  "subtitle": "明天先看两大排雷区",
+  "anchorTitle": "海外算力排雷",
+  "subtitle": "英伟达财报叠加美股夜盘",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "明天先看两大排雷区",
     "英伟达",
     "夜盘实时联动",
     "美股23小时",
-    "严禁接飞刀"
+    "光模块禁接刀"
   ],
   "metricValue": "23小时",
   "metricLabel": "明天先看两大",
   "mediaUrls": [
-    "_episode_media/1207/img_ad98ddee.jpg",
-    "_episode_media/1207/img_e8cb2809.jpg"
+    "_episode_media/1207/img_a0429eb1.jpg",
+    "_episode_media/1207/img_ff8cb71f.jpg"
   ],
   "videoUrl": "",
   "clipIndex": 16,
@@ -78,8 +78,8 @@
       "kind": "metric"
     },
     {
-      "f": 161,
-      "text": "严禁接飞刀",
+      "f": 57,
+      "text": "光模块禁接刀",
       "kind": "keyword"
     }
   ],
@@ -111,11 +111,11 @@
       "scale": 1.03,
       "shift": 6,
       "blur": 2.5,
-      "entryStyle": "push",
+      "entryStyle": "rise",
       "handoff": true,
       "in": true,
       "out": true,
-      "inStyle": "push",
+      "inStyle": "rise",
       "inDir": -1,
       "outStyle": "flash",
       "outDir": 1

@@ -1,23 +1,24 @@
 {
-  "shotKey": "neon-frame-forerun",
+  "shotKey": "type-and-filter",
   "durationInFrames": 176,
-  "nativeFrames": 140,
+  "nativeFrames": 73,
   "theme": "lime",
   "renderMode": "parameterized",
-  "anchorTitle": "主力切大消费",
-  "subtitle": "主力借缩量狂抛科技硬件",
+  "anchorTitle": "资金切大消费",
+  "subtitle": "缩量抛科技转扩内需",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "主力借缩量狂抛科技硬件",
     "强行切向政治局会议定调",
     "扩内需的大消费与缩圈高标",
     "狂抛科技硬件",
-    "切向大消费"
+    "切向扩内需"
   ],
   "metricValue": "",
   "metricLabel": "",
   "mediaUrls": [
-    "_episode_media/1207/img_97ae3302.jpg"
+    "_episode_media/1207/img_f5f81fc6.jpg",
+    "_episode_media/1207/img_13c118df.png"
   ],
   "videoUrl": "",
   "clipIndex": 5,
@@ -78,7 +79,7 @@
     },
     {
       "f": 42,
-      "text": "切向大消费",
+      "text": "切向扩内需",
       "kind": "keyword"
     }
   ],
@@ -101,7 +102,7 @@
       "sheenEvery": 180,
       "sheenMax": 2,
       "travel": 14,
-      "pattern": "tilt",
+      "pattern": "yaw",
       "dir": -1
     },
     "bridge": {
@@ -116,7 +117,7 @@
       "out": true,
       "inStyle": "push",
       "inDir": 1,
-      "outStyle": "rise",
+      "outStyle": "push",
       "outDir": -1
     }
   }

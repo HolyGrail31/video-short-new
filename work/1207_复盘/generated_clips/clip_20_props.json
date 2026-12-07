@@ -1,11 +1,11 @@
 {
-  "shotKey": "line-carry-transition",
+  "shotKey": "flying-words",
   "durationInFrames": 185,
-  "nativeFrames": 190,
+  "nativeFrames": 180,
   "theme": "lime",
   "renderMode": "parameterized",
-  "anchorTitle": "格尔绿灯条件",
-  "subtitle": "竞价1.2到2.5亿回封绿灯",
+  "anchorTitle": "格尔绿灯",
+  "subtitle": "开盘15分钟稳住并回封",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "竞价1.2亿到2.5亿",
@@ -16,8 +16,7 @@
   "metricValue": "1.2亿",
   "metricLabel": "竞价1.2亿",
   "mediaUrls": [
-    "_episode_media/1207/img_fe636b8a.jpg",
-    "_episode_media/1207/img_3ebb55a1.jpg"
+    "_episode_media/1207/img_a0ce7245.png"
   ],
   "videoUrl": "",
   "clipIndex": 19,
@@ -110,11 +109,11 @@
       "scale": 1.03,
       "shift": 6,
       "blur": 2.5,
-      "entryStyle": "slide-left",
+      "entryStyle": "push",
       "handoff": true,
       "in": true,
       "out": true,
-      "inStyle": "slide-left",
+      "inStyle": "push",
       "inDir": 1,
       "outStyle": "spin",
       "outDir": -1

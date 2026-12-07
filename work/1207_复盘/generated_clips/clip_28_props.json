@@ -1,11 +1,11 @@
 {
-  "shotKey": "Wall-Metrics",
+  "shotKey": "integration-hub-map",
   "durationInFrames": 197,
-  "nativeFrames": 228,
+  "nativeFrames": 150,
   "theme": "lime",
   "renderMode": "parameterized",
-  "anchorTitle": "明日策略选择",
-  "subtitle": "选1大消费防御还是选2科技",
+  "anchorTitle": "明日策略投票",
+  "subtitle": "扩内需大消费低位防御",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "决策请独立",
@@ -17,10 +17,12 @@
   "metricValue": "",
   "metricLabel": "",
   "mediaUrls": [
-    "_episode_media/1207/img_1f29b90a.png",
-    "_episode_media/1207/img_d6231ad7.jpg",
-    "_episode_media/1207/img_e3e5f2f0.png",
-    "_episode_media/1207/img_fe636b8a.jpg"
+    "_episode_media/1207/img_07fbb28c.png",
+    "_episode_media/1207/img_cc693f45.jpg",
+    "_episode_media/1207/img_adae5338.png",
+    "_episode_media/1207/img_c6aad7b0.png",
+    "_episode_media/1207/img_4cf9524f.png",
+    "_episode_media/1207/img_b9f18958.jpg"
   ],
   "videoUrl": "",
   "clipIndex": 27,
@@ -101,11 +103,11 @@
       "scale": 1.03,
       "shift": 6,
       "blur": 2.5,
-      "entryStyle": "slide-left",
+      "entryStyle": "pull",
       "handoff": true,
       "in": true,
       "out": true,
-      "inStyle": "slide-left",
+      "inStyle": "pull",
       "inDir": 1,
       "outStyle": "push",
       "outDir": -1

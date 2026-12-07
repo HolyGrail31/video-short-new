@@ -1,11 +1,11 @@
 {
-  "shotKey": "scanline-assemble-flyin",
+  "shotKey": "spotlight-hero-card",
   "durationInFrames": 155,
-  "nativeFrames": 156,
+  "nativeFrames": 172,
   "theme": "lime",
   "renderMode": "parameterized",
-  "anchorTitle": "主力资金解剖",
-  "subtitle": "龙虎榜尚未披露",
+  "anchorTitle": "硬核证据解剖",
+  "subtitle": "收盘资金拆解4只票",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "龙虎榜尚未披露",
@@ -16,7 +16,7 @@
   "metricValue": "4只",
   "metricLabel": "龙虎榜尚未披",
   "mediaUrls": [
-    "_episode_media/1207/img_8889877f.png"
+    "_episode_media/1207/img_13c118df.png"
   ],
   "videoUrl": "",
   "clipIndex": 6,
@@ -97,11 +97,11 @@
       "scale": 1.03,
       "shift": 6,
       "blur": 2.5,
-      "entryStyle": "rise",
+      "entryStyle": "push",
       "handoff": true,
       "in": true,
       "out": true,
-      "inStyle": "rise",
+      "inStyle": "push",
       "inDir": -1,
       "outStyle": "spin",
       "outDir": 1

@@ -4,21 +4,22 @@
   "nativeFrames": 165,
   "theme": "lime",
   "renderMode": "parameterized",
-  "anchorTitle": "中际砸穿双创",
-  "subtitle": "芯片产业链全天流出超178亿",
+  "anchorTitle": "中际旭创",
+  "subtitle": "芯片链净流出超178亿",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "中际旭创",
     "单日流出21.3亿",
     "直接砸穿双创指数",
-    "芯片流出178亿",
-    "中际出21.3亿"
+    "芯片出超178亿",
+    "单日出21.3亿",
+    "砸穿双创指数"
   ],
   "metricValue": "178亿",
   "metricLabel": "芯片产业链全",
   "mediaUrls": [
-    "_episode_media/1207/img_7e864d8c.png",
-    "_episode_media/1207/img_6d8621d2.png"
+    "_episode_media/1207/img_fe26bf4f.png",
+    "_episode_media/1207/img_2542aef5.jpg"
   ],
   "videoUrl": "",
   "clipIndex": 10,
@@ -72,39 +73,28 @@
   "profile": "stock",
   "tier": "S",
   "heroIndex": 0,
-  "heroUrl": "_episode_media/1207/img_7e864d8c.png",
+  "heroUrl": "_episode_media/1207/img_fe26bf4f.png",
   "heroTitle": "中际旭创",
-  "heroLabel": "硬件重挫",
-  "bayStartFrame": 70,
+  "heroLabel": "算力领跌",
+  "bayStartFrame": 54,
   "beats": [
     {
-      "f": 86,
-      "text": "芯片流出178亿",
+      "f": 70,
+      "text": "芯片出超178亿",
       "kind": "metric"
     },
     {
-      "f": 108,
-      "text": "中际出21.3亿",
+      "f": 92,
+      "text": "单日出21.3亿",
       "kind": "metric"
-    }
-  ],
-  "rollcall": [
-    {
-      "f": 85,
-      "name": "中际旭创",
-      "images": [
-        "_episode_media/1207/img_7e864d8c.png"
-      ]
     },
     {
-      "f": 176,
-      "name": "双创指数",
-      "images": [
-        "_episode_media/1207/img_6d8621d2.png"
-      ]
+      "f": 156,
+      "text": "砸穿双创指数",
+      "kind": "keyword"
     }
   ],
-  "bayVariant": "spotlight",
+  "readingBayVariant": "split-panel",
   "motion": {
     "livingStill": {
       "enabled": true,

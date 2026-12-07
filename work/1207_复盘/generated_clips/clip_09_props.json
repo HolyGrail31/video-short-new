@@ -4,19 +4,19 @@
   "nativeFrames": 150,
   "theme": "lime",
   "renderMode": "parameterized",
-  "anchorTitle": "主力巨额派发",
-  "subtitle": "单只流出超全场流入前四之和",
+  "anchorTitle": "天量派发实锤",
+  "subtitle": "单只流出超流入前四之和",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "换手超33%",
     "主力却狂出24.29亿",
-    "主力出24.29亿",
+    "狂出24.29亿",
     "换手超33%"
   ],
   "metricValue": "33%",
   "metricLabel": "换手超33%",
   "mediaUrls": [
-    "_episode_media/1207/img_f14bec4e.png"
+    "_episode_media/1207/img_2067422f.png"
   ],
   "videoUrl": "",
   "clipIndex": 8,
@@ -76,8 +76,8 @@
       "kind": "metric"
     },
     {
-      "f": 42,
-      "text": "主力出24.29亿",
+      "f": 44,
+      "text": "狂出24.29亿",
       "kind": "metric"
     }
   ],
@@ -100,7 +100,7 @@
       "sheenEvery": 180,
       "sheenMax": 2,
       "travel": 14,
-      "pattern": "tilt",
+      "pattern": "yaw",
       "dir": 1
     },
     "bridge": {
@@ -115,7 +115,7 @@
       "out": true,
       "inStyle": "push",
       "inDir": -1,
-      "outStyle": "slide-down",
+      "outStyle": "flash",
       "outDir": 1
     }
   }

@@ -1,11 +1,11 @@
 {
-  "shotKey": "Endless-Zoom",
+  "shotKey": "Photo-Letters",
   "durationInFrames": 234,
   "nativeFrames": 240,
   "theme": "lime",
   "renderMode": "parameterized",
-  "anchorTitle": "复核格尔晋级",
-  "subtitle": "49股跌停进入退潮核按钮期",
+  "anchorTitle": "退潮复核格尔",
+  "subtitle": "49股跌停绿灯晋级",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "49股跌停",
@@ -17,8 +17,10 @@
   "metricValue": "5.7亿",
   "metricLabel": "49股跌停",
   "mediaUrls": [
-    "_episode_media/1207/img_96632b4e.jpg",
-    "_episode_media/1207/img_00b641b9.jpg"
+    "_episode_media/1207/img_2f667a96.png",
+    "_episode_media/1207/img_adae5338.png",
+    "_episode_media/1207/img_c6aad7b0.png",
+    "_episode_media/1207/img_4cf9524f.png"
   ],
   "videoUrl": "",
   "clipIndex": 2,
@@ -102,7 +104,7 @@
       "sheenEvery": 180,
       "sheenMax": 2,
       "travel": 14,
-      "pattern": "pull",
+      "pattern": "yaw",
       "dir": 1
     },
     "bridge": {
@@ -117,7 +119,7 @@
       "out": true,
       "inStyle": "push",
       "inDir": -1,
-      "outStyle": "pull",
+      "outStyle": "push",
       "outDir": 1
     }
   }

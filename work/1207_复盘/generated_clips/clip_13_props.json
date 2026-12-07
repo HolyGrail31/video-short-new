@@ -1,11 +1,11 @@
 {
-  "shotKey": "Photo-Folders",
+  "shotKey": "Wall-Metrics",
   "durationInFrames": 247,
-  "nativeFrames": 252,
+  "nativeFrames": 228,
   "theme": "lime",
   "renderMode": "parameterized",
-  "anchorTitle": "五粮液真合力",
-  "subtitle": "主力净流入7.05亿登顶第一",
+  "anchorTitle": "五粮液",
+  "subtitle": "净流入7.05亿登顶第一",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "次日极易核按钮",
@@ -17,9 +17,8 @@
   "metricValue": "3.2%",
   "metricLabel": "次日极易核按",
   "mediaUrls": [
-    "_episode_media/1207/img_fa565ca5.png",
-    "_episode_media/1207/img_0e3b37be.png",
-    "_episode_media/1207/img_1b194f2e.png"
+    "_episode_media/1207/img_bda2db00.png",
+    "_episode_media/1207/img_09910b68.png"
   ],
   "videoUrl": "",
   "clipIndex": 12,
@@ -73,7 +72,7 @@
   "profile": "stock",
   "tier": "S",
   "heroIndex": 0,
-  "heroUrl": "_episode_media/1207/img_fa565ca5.png",
+  "heroUrl": "_episode_media/1207/img_bda2db00.png",
   "heroTitle": "五粮液",
   "heroLabel": "真合力锚",
   "bayStartFrame": 75,
@@ -109,7 +108,7 @@
       "sheenEvery": 180,
       "sheenMax": 2,
       "travel": 14,
-      "pattern": "pull",
+      "pattern": "yaw",
       "dir": 1
     },
     "bridge": {
@@ -118,13 +117,13 @@
       "scale": 1.03,
       "shift": 6,
       "blur": 2.5,
-      "entryStyle": "rise",
+      "entryStyle": "slide-up",
       "handoff": true,
       "in": true,
       "out": true,
-      "inStyle": "rise",
+      "inStyle": "slide-up",
       "inDir": -1,
-      "outStyle": "pull",
+      "outStyle": "push",
       "outDir": 1,
       "cardExit": 12
     }

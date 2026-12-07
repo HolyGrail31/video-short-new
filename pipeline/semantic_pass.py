@@ -949,7 +949,10 @@ def run_semantic_pass(
                                 if (episode_dir / rel).is_file():
                                     imgs.append(rel)
                             if imgs:
-                                seg_images[hit] = list(dict.fromkeys(imgs))
+                                # V9.5 边缘修复：若 S 级同主图合并（第 3 步）把两个原始段拼接成一个
+                                # clip._unit.entities，且两段恰好都对同一实体声明了（不同的）images，
+                                # 这里逐条累加而不是整段覆盖，避免后一次声明悄悄吞掉前一次的图。
+                                seg_images[hit] = list(dict.fromkeys(seg_images.get(hit, []) + imgs))
                 decl = list(dict.fromkeys(decl)) or None
             b = bind_clip(c, cat, mentions, decl, fps, seg_images=seg_images)
             c["_ents"] = b["ents"]

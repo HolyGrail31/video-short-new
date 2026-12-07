@@ -1,28 +1,23 @@
 {
-  "shotKey": "Photo-Letters",
+  "shotKey": "neon-frame-forerun",
   "durationInFrames": 243,
-  "nativeFrames": 240,
+  "nativeFrames": 140,
   "theme": "lime",
   "renderMode": "parameterized",
   "anchorTitle": "华胜排雷应验",
-  "subtitle": "高开不及预期主力狂出24亿",
+  "subtitle": "高开不及预期主力狂出",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "华胜天成",
     "排雷应验",
     "光模块同步重挫",
-    "主力狂出24亿"
+    "主力狂出24亿",
+    "光模块重挫"
   ],
   "metricValue": "24亿",
   "metricLabel": "华胜天成",
   "mediaUrls": [
-    "_episode_media/1207/img_0e26229c.png",
-    "_episode_media/1207/img_d014cdb7.png",
-    "_episode_media/1207/img_8889877f.png",
-    "_episode_media/1207/img_f14bec4e.png",
-    "_episode_media/1207/img_f9d70a96.jpg",
-    "_episode_media/1207/img_07de7a4f.png",
-    "_episode_media/1207/img_0e3b37be.png"
+    "_episode_media/1207/img_fd2880e2.png"
   ],
   "videoUrl": "",
   "clipIndex": 3,
@@ -80,6 +75,11 @@
       "f": 19,
       "text": "主力狂出24亿",
       "kind": "metric"
+    },
+    {
+      "f": 42,
+      "text": "光模块重挫",
+      "kind": "keyword"
     }
   ],
   "motion": {
@@ -101,7 +101,7 @@
       "sheenEvery": 180,
       "sheenMax": 2,
       "travel": 14,
-      "pattern": "yaw",
+      "pattern": "truck",
       "dir": -1
     },
     "bridge": {
@@ -110,13 +110,13 @@
       "scale": 1.03,
       "shift": 6,
       "blur": 2.5,
-      "entryStyle": "pull",
+      "entryStyle": "push",
       "handoff": true,
       "in": true,
       "out": true,
-      "inStyle": "pull",
+      "inStyle": "push",
       "inDir": 1,
-      "outStyle": "push",
+      "outStyle": "slide-left",
       "outDir": -1
     }
   }

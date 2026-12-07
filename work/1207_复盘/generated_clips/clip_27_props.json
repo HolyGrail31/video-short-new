@@ -1,11 +1,11 @@
 {
-  "shotKey": "page-waterfall-wall",
+  "shotKey": "Gallery-Journey",
   "durationInFrames": 196,
-  "nativeFrames": 150,
+  "nativeFrames": 240,
   "theme": "lime",
   "renderMode": "parameterized",
-  "anchorTitle": "投资风险提示",
-  "subtitle": "绝不构成任何投资买卖建议",
+  "anchorTitle": "复盘免责声明",
+  "subtitle": "公开数据推演非投资建议",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "以上全是基于公开盘面和",
@@ -16,16 +16,10 @@
   "metricValue": "",
   "metricLabel": "",
   "mediaUrls": [
-    "_episode_media/1207/img_eb5fdf83.png",
-    "_episode_media/1207/img_e8cb2809.jpg",
-    "_episode_media/1207/img_d928a542.png",
-    "_episode_media/1207/img_fae6857d.png",
-    "_episode_media/1207/img_ccf011f3.png",
-    "_episode_media/1207/img_d014cdb7.png",
-    "_episode_media/1207/img_3ebb55a1.jpg",
-    "_episode_media/1207/img_6c0b4b1f.png",
-    "_episode_media/1207/img_1f29b90a.png",
-    "_episode_media/1207/img_d6231ad7.jpg"
+    "_episode_media/1207/img_51856270.png",
+    "_episode_media/1207/img_07fbb28c.png",
+    "_episode_media/1207/img_cc693f45.jpg",
+    "_episode_media/1207/img_adae5338.png"
   ],
   "videoUrl": "",
   "clipIndex": 26,
@@ -97,8 +91,8 @@
       "sheenEvery": 180,
       "sheenMax": 2,
       "travel": 14,
-      "pattern": "truck",
-      "dir": -1
+      "pattern": "pull",
+      "dir": 1
     },
     "bridge": {
       "enabled": true,
@@ -106,13 +100,13 @@
       "scale": 1.03,
       "shift": 6,
       "blur": 2.5,
-      "entryStyle": "slide-up",
+      "entryStyle": "slide-left",
       "handoff": true,
       "in": true,
       "out": true,
-      "inStyle": "slide-up",
+      "inStyle": "slide-left",
       "inDir": -1,
-      "outStyle": "slide-left",
+      "outStyle": "pull",
       "outDir": 1
     }
   }

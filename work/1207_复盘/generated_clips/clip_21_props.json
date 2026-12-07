@@ -4,8 +4,8 @@
   "nativeFrames": 156,
   "theme": "lime",
   "renderMode": "parameterized",
-  "anchorTitle": "观察低位轮动",
-  "subtitle": "后量子低位与扩内需消费轮动",
+  "anchorTitle": "绿灯轮动观察",
+  "subtitle": "关注量子低位与大消费",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "此时重点观察受后",
@@ -16,7 +16,7 @@
   "metricValue": "",
   "metricLabel": "",
   "mediaUrls": [
-    "_episode_media/1207/img_97ae3302.jpg"
+    "_episode_media/1207/img_fb9e39f9.jpg"
   ],
   "videoUrl": "",
   "clipIndex": 20,
@@ -88,7 +88,7 @@
       "sheenEvery": 180,
       "sheenMax": 2,
       "travel": 14,
-      "pattern": "yaw",
+      "pattern": "tilt",
       "dir": 1
     },
     "bridge": {
@@ -103,7 +103,7 @@
       "out": true,
       "inStyle": "spin",
       "inDir": -1,
-      "outStyle": "push",
+      "outStyle": "slide-down",
       "outDir": 1
     }
   }

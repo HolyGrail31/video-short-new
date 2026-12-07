@@ -1,11 +1,11 @@
 {
-  "shotKey": "Reference-Picker",
+  "shotKey": "SVG-Fly-in",
   "durationInFrames": 239,
-  "nativeFrames": 240,
+  "nativeFrames": 300,
   "theme": "lime",
   "renderMode": "parameterized",
   "anchorTitle": "格尔竞价锚点",
-  "subtitle": "只盯两只风向标",
+  "subtitle": "明早9点25紧盯开盘强弱",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "明早9",
@@ -18,10 +18,11 @@
   "metricValue": "25只",
   "metricLabel": "明早925",
   "mediaUrls": [
-    "_episode_media/1207/img_ccf011f3.png",
-    "_episode_media/1207/img_ebfe564e.png",
-    "_episode_media/1207/img_96632b4e.jpg",
-    "_episode_media/1207/img_fae6857d.png"
+    "_episode_media/1207/img_ee945a07.png",
+    "_episode_media/1207/img_9064b9ab.jpg",
+    "_episode_media/1207/img_ee945a07.png",
+    "_episode_media/1207/img_9064b9ab.jpg",
+    "_episode_media/1207/img_ee945a07.png"
   ],
   "videoUrl": "",
   "clipIndex": 18,
@@ -75,9 +76,9 @@
   "profile": "stock",
   "tier": "S",
   "heroIndex": 0,
-  "heroUrl": "_episode_media/1207/img_ccf011f3.png",
-  "heroTitle": "格尔风向标",
-  "heroLabel": "9:25锚点",
+  "heroUrl": "_episode_media/1207/img_ee945a07.png",
+  "heroTitle": "格尔软件",
+  "heroLabel": "风向标一",
   "bayStartFrame": 75,
   "beats": [
     {
@@ -91,26 +92,7 @@
       "kind": "metric"
     }
   ],
-  "rollcall": [
-    {
-      "f": 107,
-      "name": "格尔软件",
-      "images": [
-        "_episode_media/1207/img_ccf011f3.png",
-        "_episode_media/1207/img_ebfe564e.png"
-      ]
-    }
-  ],
-  "bayVariant": "rollcall",
-  "worldStage": {
-    "enabled": true,
-    "leadFrames": 22,
-    "preMax": 4,
-    "blur": 7.0,
-    "opacity": 0.52,
-    "tilt": 4.0,
-    "saturate": 0.82
-  },
+  "readingBayVariant": "split-panel",
   "motion": {
     "livingStill": {
       "enabled": true,
@@ -130,8 +112,8 @@
       "sheenEvery": 180,
       "sheenMax": 2,
       "travel": 14,
-      "pattern": "truck",
-      "dir": -1
+      "pattern": "yaw",
+      "dir": 1
     },
     "bridge": {
       "enabled": true,
@@ -145,7 +127,7 @@
       "out": true,
       "inStyle": "push",
       "inDir": -1,
-      "outStyle": "slide-left",
+      "outStyle": "push",
       "outDir": 1,
       "cardExit": 12
     }

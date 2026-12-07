@@ -1,11 +1,11 @@
 {
-  "shotKey": "spotlight-hero-card",
+  "shotKey": "scanline-assemble-flyin",
   "durationInFrames": 190,
-  "nativeFrames": 172,
+  "nativeFrames": 156,
   "theme": "lime",
   "renderMode": "parameterized",
   "anchorTitle": "两市缩量普跌",
-  "subtitle": "12月7日周一",
+  "subtitle": "成交骤缩至1.57万亿",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "12月7日周一",
@@ -16,7 +16,7 @@
   "metricValue": "4489亿",
   "metricLabel": "12月7日周",
   "mediaUrls": [
-    "_episode_media/1207/img_e3e5f2f0.png"
+    "_episode_media/1207/img_adae5338.png"
   ],
   "videoUrl": "",
   "clipIndex": 1,
@@ -109,11 +109,11 @@
       "scale": 1.03,
       "shift": 6,
       "blur": 2.5,
-      "entryStyle": "push",
+      "entryStyle": "rise",
       "handoff": true,
       "in": true,
       "out": true,
-      "inStyle": "push",
+      "inStyle": "rise",
       "inDir": 1,
       "outStyle": "push",
       "outDir": -1

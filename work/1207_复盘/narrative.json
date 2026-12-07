@@ -1,6 +1,6 @@
 {
   "profile": "stock",
-  "episode_title": "缩量退潮排雷",
+  "episode_title": "红盘狂出24亿",
   "units": [
     {
       "seg": "seg_01",
@@ -12,283 +12,242 @@
       "seg": "seg_02",
       "tier": "A",
       "short_title": "两市缩量普跌",
-      "focus": ["骤缩4489亿", "3887股下跌"],
-      "hero": "02_两市骤缩1.57万亿退潮核按钮总览.png"
+      "subtitle": "成交骤缩至1.57万亿",
+      "focus": ["骤缩4489亿", "3887股下跌"]
     },
     {
       "seg": "seg_03",
       "tier": "A",
-      "short_title": "复核格尔晋级",
-      "subtitle": "49股跌停进入退潮核按钮期",
+      "short_title": "退潮复核格尔",
+      "subtitle": "49股跌停绿灯晋级",
       "entities": [
-        {
-          "name": "格尔软件",
-          "images": ["20_格尔软件K线分时走势.png"]
-        }
+        { "name": "格尔软件", "images": ["18_格尔软件K线6天5板涨停.png"] }
       ],
-      "hero": "20_格尔软件K线分时走势.png",
       "focus": ["49股跌停", "封单超5.7亿"]
     },
     {
       "seg": "seg_04",
       "tier": "A",
       "short_title": "华胜排雷应验",
-      "subtitle": "高开不及预期主力狂出24亿",
+      "subtitle": "高开不及预期主力狂出",
       "entities": [
-        {
-          "name": "华胜天成",
-          "images": ["08_华胜天成K线分时走势.png"]
-        }
+        { "name": "华胜天成", "images": ["10_华胜天成主力净流出24.29亿排行.png"] }
       ],
-      "hero": "08_华胜天成K线分时走势.png",
-      "focus": ["主力狂出24亿"]
+      "focus": ["主力狂出24亿", "光模块重挫"]
     },
     {
       "seg": "seg_05",
       "tier": "B",
-      "short_title": "算力双杀",
-      "subtitle": "海外AI算力遭遇业绩双杀"
+      "short_title": "核心矛盾拆解",
+      "subtitle": "海外AI算力遭遇双杀"
     },
     {
       "seg": "seg_06",
       "tier": "A",
-      "short_title": "主力切大消费",
-      "focus": ["狂抛科技硬件", "切向大消费"]
+      "short_title": "资金切大消费",
+      "subtitle": "缩量抛科技转扩内需",
+      "focus": ["狂抛科技硬件", "切向扩内需"]
     },
     {
       "seg": "seg_07",
       "tier": "B",
-      "short_title": "主力资金解剖"
+      "short_title": "硬核证据解剖",
+      "subtitle": "收盘资金拆解4只票"
     },
     {
       "seg": "seg_08",
       "tier": "S",
       "short_title": "华胜天成",
       "title": "华胜天成",
-      "label": "派发雷区",
+      "label": "假强雷区",
+      "subtitle": "涨3.6%成交126.5亿",
       "entities": [
-        {
-          "name": "华胜天成",
-          "images": ["08_华胜天成K线分时走势.png"]
-        }
+        { "name": "华胜天成", "images": ["09_华胜天成K线涨3.6个点成交126亿.png"] }
       ],
-      "hero": "08_华胜天成K线分时走势.png",
+      "hero": "09_华胜天成K线涨3.6个点成交126亿.png",
       "focus": ["逆势涨3.6%", "成交126.5亿"]
     },
     {
       "seg": "seg_09",
       "tier": "A",
-      "short_title": "主力巨额派发",
-      "subtitle": "单只流出超全场流入前四之和",
-      "focus": ["换手超33%", "主力出24.29亿"],
-      "hero": "10_华胜天成主力流出超前四对比表.png"
+      "short_title": "天量派发实锤",
+      "subtitle": "单只流出超流入前四之和",
+      "focus": ["换手超33%", "狂出24.29亿"]
     },
     {
       "seg": "seg_10",
-      "tier": "A",
-      "short_title": "借红盘派发",
-      "subtitle": "三季报亏损连发4份异动公告",
-      "focus": ["连发4份异动"],
-      "hero": "09_华胜天成主力资金流出榜TOP8.png"
+      "tier": "B",
+      "short_title": "亏损异动警示",
+      "subtitle": "连发4份公告借红盘派发"
     },
     {
       "seg": "seg_11",
       "tier": "S",
-      "short_title": "中际砸穿双创",
-      "subtitle": "芯片产业链全天流出超178亿",
+      "short_title": "中际旭创",
       "title": "中际旭创",
-      "label": "硬件重挫",
+      "label": "算力领跌",
+      "subtitle": "芯片链净流出超178亿",
       "entities": [
-        {
-          "name": "中际旭创",
-          "images": ["12_中际旭创K线分时走势.png"]
-        },
-        {
-          "name": "双创指数",
-          "images": ["13_双创指数科创创业50走势.png"]
-        }
+        { "name": "中际旭创", "images": ["13_中际旭创K线单日流出21.3亿.png"] }
       ],
-      "focus": ["芯片流出178亿", "中际出21.3亿"]
+      "hero": "13_中际旭创K线单日流出21.3亿.png",
+      "focus": ["芯片出超178亿", "单日出21.3亿", "砸穿双创指数"]
     },
     {
       "seg": "seg_12",
       "tier": "S",
-      "short_title": "天量背离排雷",
-      "subtitle": "缩量普跌高位收红别当弱转强",
-      "title": "背离排雷法",
-      "label": "看盘干货",
-      "hero": "14_红盘天量背离排雷法公式数据.png",
-      "focus": ["高位逆势收红", "换手超30%", "主力狂出排雷"]
+      "short_title": "排雷干货公式",
+      "title": "红盘天量背离",
+      "label": "建议收藏",
+      "subtitle": "高位缩量日逆势红盘警惕",
+      "hero": "15_红盘天量背离排雷法公式表.png",
+      "focus": ["逆势红盘别追", "换手超30%", "主力狂出防核"]
     },
     {
       "seg": "seg_13",
       "tier": "S",
-      "short_title": "五粮液真合力",
-      "subtitle": "主力净流入7.05亿登顶第一",
+      "short_title": "五粮液",
       "title": "五粮液",
       "label": "真合力锚",
+      "subtitle": "净流入7.05亿登顶第一",
       "entities": [
-        {
-          "name": "五粮液",
-          "images": ["16_五粮液K线分时走势.png"]
-        }
+        { "name": "五粮液", "images": ["16_五粮液K线涨3.2个点净流入7.05亿.png"] }
       ],
-      "hero": "16_五粮液K线分时走势.png",
+      "hero": "16_五粮液K线涨3.2个点净流入7.05亿.png",
       "focus": ["逆势涨3.2%", "净流入7.05亿"]
     },
     {
       "seg": "seg_14",
       "tier": "B",
-      "short_title": "扩内需护城河",
-      "subtitle": "双11动销回暖叠加扩内需政策",
+      "short_title": "政策护城河",
+      "subtitle": "双11回暖衔接生死开关",
       "entities": [
-        {
-          "name": "格尔软件",
-          "images": ["19_后量子迁移制冷机实景.jpg"]
-        }
-      ],
-      "hero": "19_后量子迁移制冷机实景.jpg"
+        { "name": "格尔软件", "images": ["18_格尔软件K线6天5板涨停.png"] }
+      ]
     },
     {
       "seg": "seg_15",
-      "tier": "A",
-      "short_title": "格尔6天5板",
-      "subtitle": "后量子催化封单5.72亿",
+      "tier": "S",
+      "short_title": "格尔软件",
+      "title": "格尔软件",
+      "label": "生死开关",
+      "subtitle": "后量子刺激走出6天5板",
       "entities": [
-        {
-          "name": "格尔软件",
-          "images": ["20_格尔软件K线分时走势.png"]
-        }
+        { "name": "格尔软件", "images": ["18_格尔软件K线6天5板涨停.png"] }
       ],
-      "hero": "20_格尔软件K线分时走势.png",
-      "focus": ["封单5.72亿", "换手仅0.52%"]
+      "hero": "18_格尔软件K线6天5板涨停.png",
+      "focus": ["走出6天5板", "早盘封单5.72亿", "竞价换手0.52%"]
     },
     {
       "seg": "seg_16",
-      "tier": "S",
-      "short_title": "格尔三道红线",
-      "title": "三道红线",
-      "label": "风险预警",
-      "hero": "21_格尔软件三道红线风险数据.png",
-      "focus": ["10日涨79.23%", "逼近100%异动", "实控人减持"]
+      "tier": "A",
+      "short_title": "三道异动红线",
+      "subtitle": "逼近异动线且实控人减持",
+      "focus": ["10日涨79.23%", "逼近100%异动"]
     },
     {
       "seg": "seg_17",
       "tier": "A",
-      "short_title": "英伟达排雷区",
+      "short_title": "海外算力排雷",
+      "subtitle": "英伟达财报叠加美股夜盘",
       "entities": [
-        {
-          "name": "英伟达",
-          "images": ["07_英伟达黄仁勋GPU实拍.jpg"]
-        }
+        { "name": "英伟达", "images": ["22_英伟达黄仁勋人像.jpg"] }
       ],
-      "focus": ["美股23小时", "严禁接飞刀"]
+      "focus": ["美股23小时", "光模块禁接刀"]
     },
     {
       "seg": "seg_18",
-      "tier": "A",
-      "short_title": "严防量化砸盘",
-      "focus": ["量子后排排雷", "高开防砸盘"],
-      "hero": "23_明天两大排雷区与资金切换总览.png"
+      "tier": "B",
+      "short_title": "后排量化避险",
+      "subtitle": "量子地产军工防高开砸盘"
     },
     {
       "seg": "seg_19",
       "tier": "S",
       "short_title": "格尔竞价锚点",
-      "title": "格尔风向标",
-      "label": "9:25锚点",
+      "title": "格尔软件",
+      "label": "风向标一",
+      "subtitle": "明早9点25紧盯开盘强弱",
       "entities": [
-        {
-          "name": "格尔软件",
-          "alias": ["格尔"],
-          "images": ["25_格尔软件竞价红绿灯风向标数据.png"]
-        }
+        { "name": "格尔软件", "alias": ["格尔"], "images": ["25_格尔软件明日竞价红绿灯决断线.png"] }
       ],
-      "hero": "25_格尔软件竞价红绿灯风向标数据.png",
+      "hero": "25_格尔软件明日竞价红绿灯决断线.png",
       "focus": ["一字封单超4亿", "高开5%到8%"]
     },
     {
       "seg": "seg_20",
       "tier": "A",
-      "short_title": "格尔绿灯条件",
-      "subtitle": "竞价1.2到2.5亿回封绿灯",
-      "focus": ["1.2到2.5亿", "15分钟不破4%"],
-      "hero": "03_上交所两市缩量实景.jpg"
+      "short_title": "格尔绿灯",
+      "subtitle": "开盘15分钟稳住并回封",
+      "focus": ["1.2到2.5亿", "15分钟不破4%"]
     },
     {
       "seg": "seg_21",
       "tier": "B",
-      "short_title": "观察低位轮动",
-      "subtitle": "后量子低位与扩内需消费轮动"
+      "short_title": "绿灯轮动观察",
+      "subtitle": "关注量子低位与大消费"
     },
     {
       "seg": "seg_22",
       "tier": "A",
-      "short_title": "格尔红灯回避",
-      "subtitle": "封单低且爆量破昨收即回避",
-      "focus": ["封单低于1.5亿", "爆量超3.5亿"],
-      "hero": "23_明天两大排雷区与资金切换总览.png"
+      "short_title": "格尔红灯预警",
+      "subtitle": "爆量砸破昨收回避连板",
+      "focus": ["封单低于1.5亿", "爆量超3.5亿"]
     },
     {
       "seg": "seg_23",
       "tier": "S",
       "short_title": "华胜竞价锚点",
-      "subtitle": "温和开1%到3%稳住阳线中轴",
-      "title": "华胜风向标",
-      "label": "9:25锚点",
+      "title": "华胜天成",
+      "label": "风向标二",
+      "subtitle": "温和开盘稳守中轴看修复",
       "entities": [
-        {
-          "name": "华胜天成",
-          "alias": ["华胜"],
-          "images": ["26_华胜天成竞价红绿灯风向标数据.png"]
-        }
+        { "name": "华胜天成", "alias": ["华胜"], "images": ["26_华胜天成明日竞价红绿灯决断线.png"] }
       ],
-      "hero": "26_华胜天成竞价红绿灯风向标数据.png",
-      "focus": ["温和开1%到3%", "竞价2到3.8亿", "稳住阳线中轴"]
+      "hero": "26_华胜天成明日竞价红绿灯决断线.png",
+      "focus": ["温和开1%到3%", "竞价2到3.8亿", "15分钟守中轴"]
     },
     {
       "seg": "seg_24",
       "tier": "A",
-      "short_title": "华胜红灯条件",
-      "subtitle": "低开超3%或爆量破昨开即红灯",
-      "focus": ["低开超3%红灯", "爆量超5.5亿"],
-      "hero": "06_海外AI算力机房实景.jpg"
+      "short_title": "华胜红灯警戒",
+      "subtitle": "低开或高开爆量跌破昨开",
+      "focus": ["低开超3%", "爆量超5.5亿"]
     },
     {
       "seg": "seg_25",
-      "tier": "B",
-      "short_title": "黄金消费避险",
-      "subtitle": "向大消费与央行黄金避险收缩"
+      "tier": "A",
+      "short_title": "黄金避险",
+      "subtitle": "大消费防御紧盯前30分钟",
+      "focus": ["央行连增25月", "紧盯前30分钟"]
     },
     {
       "seg": "seg_26",
       "tier": "S",
       "short_title": "量能风控红线",
-      "subtitle": "紧盯前30分钟推演成交量能",
-      "title": "量能风控线",
-      "label": "防守红线",
-      "hero": "28_前30分钟量能风控刻度数据.png",
-      "focus": ["破1.4万亿禁追", "站上1.75万亿", "15分钟收不回"]
+      "title": "推演量能风控",
+      "label": "仓位红线",
+      "subtitle": "破均线中轴15分钟防守",
+      "hero": "28_前30分钟推演量能风控表.png",
+      "focus": ["破1.4万亿禁追", "上1.75万亿加码", "15分钟收不回守"]
     },
     {
       "seg": "seg_27",
       "tier": "C",
-      "short_title": "投资风险提示",
-      "subtitle": "绝不构成任何投资买卖建议"
+      "short_title": "复盘免责声明",
+      "subtitle": "公开数据推演非投资建议"
     },
     {
       "seg": "seg_28",
       "tier": "C",
-      "short_title": "明日策略选择",
-      "subtitle": "选1大消费防御还是选2科技",
-      "hero": "29_明天选1大消费选2科技高标对比.png"
+      "short_title": "明日策略投票",
+      "subtitle": "扩内需大消费低位防御"
     },
     {
       "seg": "seg_29",
       "tier": "C",
-      "short_title": "关注拆解底牌",
-      "subtitle": "评论区打1或2聊聊筹码逻辑",
-      "hero": "29_明天选1大消费选2科技高标对比.png"
+      "short_title": "评论区亮观点",
+      "subtitle": "科技缩圈活口明晚继续拆"
     }
   ]
 }

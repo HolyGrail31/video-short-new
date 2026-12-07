@@ -1,28 +1,33 @@
 {
-  "shotKey": "SVG-Fly-in",
+  "shotKey": "page-waterfall-wall",
   "durationInFrames": 291,
-  "nativeFrames": 300,
+  "nativeFrames": 150,
   "theme": "lime",
   "renderMode": "parameterized",
   "anchorTitle": "量能风控红线",
-  "subtitle": "紧盯前30分钟推演成交量能",
+  "subtitle": "破均线中轴15分钟防守",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "放量站上1.75",
     "万亿才提升观察比重",
     "个股跌破分时均线与昨日",
     "破1.4万亿禁追",
-    "站上1.75万亿",
-    "15分钟收不回"
+    "上1.75万亿加码",
+    "15分钟收不回守"
   ],
   "metricValue": "1.4万",
   "metricLabel": "预估跌破1.",
   "mediaUrls": [
-    "_episode_media/1207/img_6c0b4b1f.png",
-    "_episode_media/1207/img_1f29b90a.png",
-    "_episode_media/1207/img_d6231ad7.jpg",
-    "_episode_media/1207/img_e3e5f2f0.png",
-    "_episode_media/1207/img_fe636b8a.jpg"
+    "_episode_media/1207/img_51856270.png",
+    "_episode_media/1207/img_07fbb28c.png",
+    "_episode_media/1207/img_cc693f45.jpg",
+    "_episode_media/1207/img_adae5338.png",
+    "_episode_media/1207/img_c6aad7b0.png",
+    "_episode_media/1207/img_07fbb28c.png",
+    "_episode_media/1207/img_cc693f45.jpg",
+    "_episode_media/1207/img_adae5338.png",
+    "_episode_media/1207/img_c6aad7b0.png",
+    "_episode_media/1207/img_51856270.png"
   ],
   "videoUrl": "",
   "clipIndex": 25,
@@ -76,24 +81,24 @@
   "profile": "stock",
   "tier": "S",
   "heroIndex": 0,
-  "heroUrl": "_episode_media/1207/img_6c0b4b1f.png",
-  "heroTitle": "量能风控线",
-  "heroLabel": "防守红线",
-  "bayStartFrame": 62,
+  "heroUrl": "_episode_media/1207/img_51856270.png",
+  "heroTitle": "推演量能风控",
+  "heroLabel": "仓位红线",
+  "bayStartFrame": 60,
   "beats": [
     {
-      "f": 80,
+      "f": 78,
       "text": "破1.4万亿禁追",
       "kind": "metric"
     },
     {
-      "f": 100,
-      "text": "站上1.75万亿",
+      "f": 98,
+      "text": "上1.75万亿加码",
       "kind": "metric"
     },
     {
       "f": 225,
-      "text": "15分钟收不回",
+      "text": "15分钟收不回守",
       "kind": "metric"
     }
   ],
@@ -117,7 +122,7 @@
       "sheenEvery": 180,
       "sheenMax": 2,
       "travel": 14,
-      "pattern": "tilt",
+      "pattern": "truck",
       "dir": -1
     },
     "bridge": {
@@ -126,13 +131,13 @@
       "scale": 1.03,
       "shift": 6,
       "blur": 2.5,
-      "entryStyle": "push",
+      "entryStyle": "slide-up",
       "handoff": true,
       "in": true,
       "out": true,
-      "inStyle": "push",
+      "inStyle": "slide-up",
       "inDir": 1,
-      "outStyle": "slide-up",
+      "outStyle": "slide-left",
       "outDir": -1,
       "cardExit": 12
     }

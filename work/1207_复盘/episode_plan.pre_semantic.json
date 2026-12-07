@@ -49,9 +49,9 @@
         "metricValue": "3.6%",
         "metricLabel": "表面逆势收涨",
         "mediaUrls": [
-          "clips/01_诱多红阳线实景.jpg",
-          "clips/02_两市骤缩1.57万亿退潮核按钮总览.png",
-          "clips/03_上交所两市缩量实景.jpg"
+          "clips/01_诱多红阳线暗中出逃实景.jpg",
+          "clips/02_退潮核按钮期1.57万亿数据总览.png",
+          "clips/03_上证指数3600点缩量K线.png"
         ],
         "videoUrl": "",
         "clipIndex": 0
@@ -94,16 +94,16 @@
         "metricValue": "4489亿",
         "metricLabel": "12月7日周",
         "mediaUrls": [
-          "clips/02_两市骤缩1.57万亿退潮核按钮总览.png",
-          "clips/03_上交所两市缩量实景.jpg",
-          "clips/04_上证指数大盘分时走势.png",
-          "clips/05_主要宽基指数涨跌幅对比表.png",
-          "clips/06_海外AI算力机房实景.jpg",
-          "clips/07_英伟达黄仁勋GPU实拍.jpg",
-          "clips/08_华胜天成K线分时走势.png",
-          "clips/09_华胜天成主力资金流出榜TOP8.png",
-          "clips/10_华胜天成主力流出超前四对比表.png",
-          "clips/11_芯片产业链晶圆光模块实景.jpg"
+          "clips/02_退潮核按钮期1.57万亿数据总览.png",
+          "clips/03_上证指数3600点缩量K线.png",
+          "clips/04_主要宽基指数日内涨跌幅对比.png",
+          "clips/05_上交所A股大盘实景.jpg",
+          "clips/06_海外AI算力机房红光警示实景.jpg",
+          "clips/07_扩内需大消费商圈夜景实景.jpg",
+          "clips/08_收盘主力资金真假对比总览.png",
+          "clips/09_华胜天成K线涨3.6个点成交126亿.png",
+          "clips/10_华胜天成主力净流出24.29亿排行.png",
+          "clips/11_华胜天成流出超流入前四之和对比.png"
         ],
         "videoUrl": "",
         "clipIndex": 1
@@ -147,9 +147,9 @@
         "metricValue": "5.7亿",
         "metricLabel": "49股跌停",
         "mediaUrls": [
-          "clips/05_主要宽基指数涨跌幅对比表.png",
-          "clips/06_海外AI算力机房实景.jpg",
-          "clips/07_英伟达黄仁勋GPU实拍.jpg"
+          "clips/02_退潮核按钮期1.57万亿数据总览.png",
+          "clips/03_上证指数3600点缩量K线.png",
+          "clips/04_主要宽基指数日内涨跌幅对比.png"
         ],
         "videoUrl": "",
         "clipIndex": 2
@@ -193,14 +193,14 @@
         "metricValue": "24亿",
         "metricLabel": "华胜天成",
         "mediaUrls": [
-          "clips/08_华胜天成K线分时走势.png",
-          "clips/09_华胜天成主力资金流出榜TOP8.png",
-          "clips/10_华胜天成主力流出超前四对比表.png",
-          "clips/11_芯片产业链晶圆光模块实景.jpg",
-          "clips/12_中际旭创K线分时走势.png",
-          "clips/13_双创指数科创创业50走势.png",
-          "clips/14_红盘天量背离排雷法公式数据.png",
-          "clips/15_五粮液真合力锚资金对比总览.png"
+          "clips/04_主要宽基指数日内涨跌幅对比.png",
+          "clips/05_上交所A股大盘实景.jpg",
+          "clips/06_海外AI算力机房红光警示实景.jpg",
+          "clips/07_扩内需大消费商圈夜景实景.jpg",
+          "clips/08_收盘主力资金真假对比总览.png",
+          "clips/09_华胜天成K线涨3.6个点成交126亿.png",
+          "clips/10_华胜天成主力净流出24.29亿排行.png",
+          "clips/11_华胜天成流出超流入前四之和对比.png"
         ],
         "videoUrl": "",
         "clipIndex": 3
@@ -243,9 +243,9 @@
         "metricValue": "",
         "metricLabel": "",
         "mediaUrls": [
-          "clips/06_海外AI算力机房实景.jpg",
-          "clips/07_英伟达黄仁勋GPU实拍.jpg",
-          "clips/08_华胜天成K线分时走势.png"
+          "clips/06_海外AI算力机房红光警示实景.jpg",
+          "clips/07_扩内需大消费商圈夜景实景.jpg",
+          "clips/08_收盘主力资金真假对比总览.png"
         ],
         "videoUrl": "",
         "clipIndex": 4
@@ -288,9 +288,9 @@
         "metricValue": "",
         "metricLabel": "",
         "mediaUrls": [
-          "clips/18_扩内需大消费城市实景.jpg",
-          "clips/19_后量子迁移制冷机实景.jpg",
-          "clips/20_格尔软件K线分时走势.png"
+          "clips/07_扩内需大消费商圈夜景实景.jpg",
+          "clips/08_收盘主力资金真假对比总览.png",
+          "clips/09_华胜天成K线涨3.6个点成交126亿.png"
         ],
         "videoUrl": "",
         "clipIndex": 5
@@ -333,9 +333,9 @@
         "metricValue": "4只",
         "metricLabel": "龙虎榜尚未披",
         "mediaUrls": [
-          "clips/09_华胜天成主力资金流出榜TOP8.png",
-          "clips/10_华胜天成主力流出超前四对比表.png",
-          "clips/11_芯片产业链晶圆光模块实景.jpg"
+          "clips/08_收盘主力资金真假对比总览.png",
+          "clips/09_华胜天成K线涨3.6个点成交126亿.png",
+          "clips/10_华胜天成主力净流出24.29亿排行.png"
         ],
         "videoUrl": "",
         "clipIndex": 6
@@ -379,9 +379,9 @@
         "metricValue": "3.6%",
         "metricLabel": "先看假强派发",
         "mediaUrls": [
-          "clips/08_华胜天成K线分时走势.png",
-          "clips/09_华胜天成主力资金流出榜TOP8.png",
-          "clips/10_华胜天成主力流出超前四对比表.png"
+          "clips/09_华胜天成K线涨3.6个点成交126亿.png",
+          "clips/10_华胜天成主力净流出24.29亿排行.png",
+          "clips/11_华胜天成流出超流入前四之和对比.png"
         ],
         "videoUrl": "",
         "clipIndex": 7
@@ -424,9 +424,9 @@
         "metricValue": "33%",
         "metricLabel": "换手超33%",
         "mediaUrls": [
-          "clips/10_华胜天成主力流出超前四对比表.png",
-          "clips/11_芯片产业链晶圆光模块实景.jpg",
-          "clips/12_中际旭创K线分时走势.png"
+          "clips/11_华胜天成流出超流入前四之和对比.png",
+          "clips/12_芯片产业链光模块承压实景.jpg",
+          "clips/13_中际旭创K线单日流出21.3亿.png"
         ],
         "videoUrl": "",
         "clipIndex": 8
@@ -469,9 +469,9 @@
         "metricValue": "",
         "metricLabel": "",
         "mediaUrls": [
-          "clips/09_华胜天成主力资金流出榜TOP8.png",
-          "clips/10_华胜天成主力流出超前四对比表.png",
-          "clips/11_芯片产业链晶圆光模块实景.jpg"
+          "clips/10_华胜天成主力净流出24.29亿排行.png",
+          "clips/11_华胜天成流出超流入前四之和对比.png",
+          "clips/12_芯片产业链光模块承压实景.jpg"
         ],
         "videoUrl": "",
         "clipIndex": 9
@@ -514,9 +514,9 @@
         "metricValue": "178亿",
         "metricLabel": "芯片产业链全",
         "mediaUrls": [
-          "clips/11_芯片产业链晶圆光模块实景.jpg",
-          "clips/12_中际旭创K线分时走势.png",
-          "clips/13_双创指数科创创业50走势.png"
+          "clips/12_芯片产业链光模块承压实景.jpg",
+          "clips/13_中际旭创K线单日流出21.3亿.png",
+          "clips/14_双创指数科创创业50K线砸穿.png"
         ],
         "videoUrl": "",
         "clipIndex": 10
@@ -560,9 +560,9 @@
         "metricValue": "30%",
         "metricLabel": "送你一条值得",
         "mediaUrls": [
-          "clips/14_红盘天量背离排雷法公式数据.png",
-          "clips/15_五粮液真合力锚资金对比总览.png",
-          "clips/16_五粮液K线分时走势.png"
+          "clips/15_红盘天量背离排雷法公式表.png",
+          "clips/16_五粮液K线涨3.2个点净流入7.05亿.png",
+          "clips/17_五粮液大消费产品图.png"
         ],
         "videoUrl": "",
         "clipIndex": 11
@@ -606,9 +606,9 @@
         "metricValue": "3.2%",
         "metricLabel": "次日极易核按",
         "mediaUrls": [
-          "clips/15_五粮液真合力锚资金对比总览.png",
-          "clips/16_五粮液K线分时走势.png",
-          "clips/17_五粮液普五产品实拍.png"
+          "clips/16_五粮液K线涨3.2个点净流入7.05亿.png",
+          "clips/17_五粮液大消费产品图.png",
+          "clips/18_格尔软件K线6天5板涨停.png"
         ],
         "videoUrl": "",
         "clipIndex": 12
@@ -652,10 +652,10 @@
         "metricValue": "",
         "metricLabel": "",
         "mediaUrls": [
-          "clips/17_五粮液普五产品实拍.png",
-          "clips/18_扩内需大消费城市实景.jpg",
-          "clips/19_后量子迁移制冷机实景.jpg",
-          "clips/20_格尔软件K线分时走势.png"
+          "clips/17_五粮液大消费产品图.png",
+          "clips/18_格尔软件K线6天5板涨停.png",
+          "clips/19_后量子迁移量子计算实景.jpg",
+          "clips/20_格尔软件短线生死开关红线总览.png"
         ],
         "videoUrl": "",
         "clipIndex": 13
@@ -699,9 +699,9 @@
         "metricValue": "6天",
         "metricLabel": "格尔软件受海",
         "mediaUrls": [
-          "clips/19_后量子迁移制冷机实景.jpg",
-          "clips/20_格尔软件K线分时走势.png",
-          "clips/21_格尔软件三道红线风险数据.png"
+          "clips/18_格尔软件K线6天5板涨停.png",
+          "clips/19_后量子迁移量子计算实景.jpg",
+          "clips/20_格尔软件短线生死开关红线总览.png"
         ],
         "videoUrl": "",
         "clipIndex": 14
@@ -745,9 +745,9 @@
         "metricValue": "79.23%",
         "metricLabel": "盘后已亮三道",
         "mediaUrls": [
-          "clips/21_格尔软件三道红线风险数据.png",
-          "clips/22_美股纳斯达克夜盘实景.jpg",
-          "clips/23_明天两大排雷区与资金切换总览.png"
+          "clips/20_格尔软件短线生死开关红线总览.png",
+          "clips/21_两大排雷区与资金高低切总览.png",
+          "clips/22_英伟达黄仁勋人像.jpg"
         ],
         "videoUrl": "",
         "clipIndex": 15
@@ -791,9 +791,9 @@
         "metricValue": "23小时",
         "metricLabel": "明天先看两大",
         "mediaUrls": [
-          "clips/22_美股纳斯达克夜盘实景.jpg",
-          "clips/23_明天两大排雷区与资金切换总览.png",
-          "clips/24_明早两只风向标格尔华胜对比总览.png"
+          "clips/23_美股纳斯达克夜盘实拍.jpg",
+          "clips/24_明早两只风向标红绿灯总览.png",
+          "clips/25_格尔软件明日竞价红绿灯决断线.png"
         ],
         "videoUrl": "",
         "clipIndex": 16
@@ -836,9 +836,9 @@
         "metricValue": "",
         "metricLabel": "",
         "mediaUrls": [
-          "clips/23_明天两大排雷区与资金切换总览.png",
-          "clips/24_明早两只风向标格尔华胜对比总览.png",
-          "clips/25_格尔软件竞价红绿灯风向标数据.png"
+          "clips/21_两大排雷区与资金高低切总览.png",
+          "clips/22_英伟达黄仁勋人像.jpg",
+          "clips/23_美股纳斯达克夜盘实拍.jpg"
         ],
         "videoUrl": "",
         "clipIndex": 17
@@ -882,9 +882,9 @@
         "metricValue": "25只",
         "metricLabel": "明早925",
         "mediaUrls": [
-          "clips/24_明早两只风向标格尔华胜对比总览.png",
-          "clips/25_格尔软件竞价红绿灯风向标数据.png",
-          "clips/26_华胜天成竞价红绿灯风向标数据.png"
+          "clips/25_格尔软件明日竞价红绿灯决断线.png",
+          "clips/26_华胜天成明日竞价红绿灯决断线.png",
+          "clips/27_央行连增25个月黄金避险实拍.jpg"
         ],
         "videoUrl": "",
         "clipIndex": 18
@@ -927,9 +927,9 @@
         "metricValue": "1.2亿",
         "metricLabel": "竞价1.2亿",
         "mediaUrls": [
-          "clips/25_格尔软件竞价红绿灯风向标数据.png",
-          "clips/26_华胜天成竞价红绿灯风向标数据.png",
-          "clips/27_央行黄金避险金库实景.jpg"
+          "clips/24_明早两只风向标红绿灯总览.png",
+          "clips/25_格尔软件明日竞价红绿灯决断线.png",
+          "clips/26_华胜天成明日竞价红绿灯决断线.png"
         ],
         "videoUrl": "",
         "clipIndex": 19
@@ -972,9 +972,9 @@
         "metricValue": "",
         "metricLabel": "",
         "mediaUrls": [
-          "clips/18_扩内需大消费城市实景.jpg",
-          "clips/19_后量子迁移制冷机实景.jpg",
-          "clips/20_格尔软件K线分时走势.png"
+          "clips/19_后量子迁移量子计算实景.jpg",
+          "clips/20_格尔软件短线生死开关红线总览.png",
+          "clips/21_两大排雷区与资金高低切总览.png"
         ],
         "videoUrl": "",
         "clipIndex": 20
@@ -1018,9 +1018,9 @@
         "metricValue": "1.5亿",
         "metricLabel": "若封单低于1",
         "mediaUrls": [
-          "clips/25_格尔软件竞价红绿灯风向标数据.png",
-          "clips/26_华胜天成竞价红绿灯风向标数据.png",
-          "clips/27_央行黄金避险金库实景.jpg"
+          "clips/24_明早两只风向标红绿灯总览.png",
+          "clips/25_格尔软件明日竞价红绿灯决断线.png",
+          "clips/26_华胜天成明日竞价红绿灯决断线.png"
         ],
         "videoUrl": "",
         "clipIndex": 21
@@ -1064,9 +1064,9 @@
         "metricValue": "1%",
         "metricLabel": "第二只华胜",
         "mediaUrls": [
-          "clips/26_华胜天成竞价红绿灯风向标数据.png",
-          "clips/27_央行黄金避险金库实景.jpg",
-          "clips/28_前30分钟量能风控刻度数据.png"
+          "clips/26_华胜天成明日竞价红绿灯决断线.png",
+          "clips/27_央行连增25个月黄金避险实拍.jpg",
+          "clips/28_前30分钟推演量能风控表.png"
         ],
         "videoUrl": "",
         "clipIndex": 22
@@ -1109,9 +1109,9 @@
         "metricValue": "3%",
         "metricLabel": "若低开超3%",
         "mediaUrls": [
-          "clips/26_华胜天成竞价红绿灯风向标数据.png",
-          "clips/27_央行黄金避险金库实景.jpg",
-          "clips/28_前30分钟量能风控刻度数据.png"
+          "clips/24_明早两只风向标红绿灯总览.png",
+          "clips/25_格尔软件明日竞价红绿灯决断线.png",
+          "clips/26_华胜天成明日竞价红绿灯决断线.png"
         ],
         "videoUrl": "",
         "clipIndex": 23
@@ -1154,11 +1154,11 @@
         "metricValue": "30分钟",
         "metricLabel": "仓位向大消费",
         "mediaUrls": [
-          "clips/27_央行黄金避险金库实景.jpg",
-          "clips/28_前30分钟量能风控刻度数据.png",
-          "clips/29_明天选1大消费选2科技高标对比.png",
-          "clips/01_诱多红阳线实景.jpg",
-          "clips/02_两市骤缩1.57万亿退潮核按钮总览.png"
+          "clips/27_央行连增25个月黄金避险实拍.jpg",
+          "clips/28_前30分钟推演量能风控表.png",
+          "clips/29_大消费与科技高标投票对比.png",
+          "clips/01_诱多红阳线暗中出逃实景.jpg",
+          "clips/02_退潮核按钮期1.57万亿数据总览.png"
         ],
         "videoUrl": "",
         "clipIndex": 24
@@ -1202,11 +1202,11 @@
         "metricValue": "1.4万",
         "metricLabel": "预估跌破1.",
         "mediaUrls": [
-          "clips/28_前30分钟量能风控刻度数据.png",
-          "clips/29_明天选1大消费选2科技高标对比.png",
-          "clips/01_诱多红阳线实景.jpg",
-          "clips/02_两市骤缩1.57万亿退潮核按钮总览.png",
-          "clips/03_上交所两市缩量实景.jpg"
+          "clips/28_前30分钟推演量能风控表.png",
+          "clips/29_大消费与科技高标投票对比.png",
+          "clips/01_诱多红阳线暗中出逃实景.jpg",
+          "clips/02_退潮核按钮期1.57万亿数据总览.png",
+          "clips/03_上证指数3600点缩量K线.png"
         ],
         "videoUrl": "",
         "clipIndex": 25
@@ -1250,16 +1250,16 @@
         "metricValue": "",
         "metricLabel": "",
         "mediaUrls": [
-          "clips/21_格尔软件三道红线风险数据.png",
-          "clips/22_美股纳斯达克夜盘实景.jpg",
-          "clips/23_明天两大排雷区与资金切换总览.png",
-          "clips/24_明早两只风向标格尔华胜对比总览.png",
-          "clips/25_格尔软件竞价红绿灯风向标数据.png",
-          "clips/26_华胜天成竞价红绿灯风向标数据.png",
-          "clips/27_央行黄金避险金库实景.jpg",
-          "clips/28_前30分钟量能风控刻度数据.png",
-          "clips/29_明天选1大消费选2科技高标对比.png",
-          "clips/01_诱多红阳线实景.jpg"
+          "clips/28_前30分钟推演量能风控表.png",
+          "clips/29_大消费与科技高标投票对比.png",
+          "clips/01_诱多红阳线暗中出逃实景.jpg",
+          "clips/02_退潮核按钮期1.57万亿数据总览.png",
+          "clips/03_上证指数3600点缩量K线.png",
+          "clips/04_主要宽基指数日内涨跌幅对比.png",
+          "clips/05_上交所A股大盘实景.jpg",
+          "clips/06_海外AI算力机房红光警示实景.jpg",
+          "clips/07_扩内需大消费商圈夜景实景.jpg",
+          "clips/08_收盘主力资金真假对比总览.png"
         ],
         "videoUrl": "",
         "clipIndex": 26
@@ -1302,9 +1302,9 @@
         "metricValue": "",
         "metricLabel": "",
         "mediaUrls": [
-          "clips/29_明天选1大消费选2科技高标对比.png",
-          "clips/01_诱多红阳线实景.jpg",
-          "clips/02_两市骤缩1.57万亿退潮核按钮总览.png"
+          "clips/29_大消费与科技高标投票对比.png",
+          "clips/01_诱多红阳线暗中出逃实景.jpg",
+          "clips/02_退潮核按钮期1.57万亿数据总览.png"
         ],
         "videoUrl": "",
         "clipIndex": 27
@@ -1347,9 +1347,9 @@
         "metricValue": "",
         "metricLabel": "",
         "mediaUrls": [
-          "clips/29_明天选1大消费选2科技高标对比.png",
-          "clips/01_诱多红阳线实景.jpg",
-          "clips/02_两市骤缩1.57万亿退潮核按钮总览.png"
+          "clips/29_大消费与科技高标投票对比.png",
+          "clips/01_诱多红阳线暗中出逃实景.jpg",
+          "clips/02_退潮核按钮期1.57万亿数据总览.png"
         ],
         "videoUrl": "",
         "clipIndex": 28

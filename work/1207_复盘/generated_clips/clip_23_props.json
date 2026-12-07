@@ -1,11 +1,11 @@
 {
-  "shotKey": "100k",
+  "shotKey": "Reference-Picker",
   "durationInFrames": 326,
-  "nativeFrames": 336,
+  "nativeFrames": 240,
   "theme": "lime",
   "renderMode": "parameterized",
   "anchorTitle": "华胜竞价锚点",
-  "subtitle": "温和开1%到3%稳住阳线中轴",
+  "subtitle": "温和开盘稳守中轴看修复",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "第二只",
@@ -18,9 +18,10 @@
   "metricValue": "1%",
   "metricLabel": "第二只华胜",
   "mediaUrls": [
-    "_episode_media/1207/img_d014cdb7.png",
-    "_episode_media/1207/img_0e26229c.png",
-    "_episode_media/1207/img_3ebb55a1.jpg"
+    "_episode_media/1207/img_17ec59d4.png",
+    "_episode_media/1207/img_9064b9ab.jpg",
+    "_episode_media/1207/img_51856270.png",
+    "_episode_media/1207/img_9064b9ab.jpg"
   ],
   "videoUrl": "",
   "clipIndex": 22,
@@ -74,9 +75,9 @@
   "profile": "stock",
   "tier": "S",
   "heroIndex": 0,
-  "heroUrl": "_episode_media/1207/img_d014cdb7.png",
-  "heroTitle": "华胜风向标",
-  "heroLabel": "9:25锚点",
+  "heroUrl": "_episode_media/1207/img_17ec59d4.png",
+  "heroTitle": "华胜天成",
+  "heroLabel": "风向标二",
   "bayStartFrame": 60,
   "beats": [
     {
@@ -90,22 +91,12 @@
       "kind": "metric"
     },
     {
-      "f": 118,
-      "text": "稳住阳线中轴",
-      "kind": "keyword"
+      "f": 149,
+      "text": "15分钟守中轴",
+      "kind": "metric"
     }
   ],
-  "rollcall": [
-    {
-      "f": 60,
-      "name": "华胜天成",
-      "images": [
-        "_episode_media/1207/img_d014cdb7.png",
-        "_episode_media/1207/img_0e26229c.png"
-      ]
-    }
-  ],
-  "bayVariant": "spotlight",
+  "readingBayVariant": "glass-card",
   "motion": {
     "livingStill": {
       "enabled": true,
@@ -126,7 +117,7 @@
       "sheenMax": 2,
       "travel": 14,
       "pattern": "tilt",
-      "dir": 1
+      "dir": -1
     },
     "bridge": {
       "enabled": true,
@@ -134,13 +125,13 @@
       "scale": 1.03,
       "shift": 6,
       "blur": 2.5,
-      "entryStyle": "flash",
+      "entryStyle": "slide-left",
       "handoff": true,
       "in": true,
       "out": true,
-      "inStyle": "flash",
+      "inStyle": "slide-left",
       "inDir": -1,
-      "outStyle": "slide-down",
+      "outStyle": "rise",
       "outDir": 1,
       "cardExit": 12
     }

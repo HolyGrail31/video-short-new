@@ -1,11 +1,11 @@
 {
-  "shotKey": "title-demote-to-label",
+  "shotKey": "Photo-Folders",
   "durationInFrames": 299,
-  "nativeFrames": 246,
+  "nativeFrames": 252,
   "theme": "lime",
   "renderMode": "parameterized",
-  "anchorTitle": "天量背离排雷",
-  "subtitle": "缩量普跌高位收红别当弱转强",
+  "anchorTitle": "排雷干货公式",
+  "subtitle": "高位缩量日逆势红盘警惕",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "红盘天量背离排雷法",
@@ -13,13 +13,14 @@
     "逆势收红别当弱转强",
     "若放巨量",
     "换手超30%且主力狂出",
-    "高位逆势收红"
+    "逆势红盘别追"
   ],
   "metricValue": "30%",
   "metricLabel": "送你一条值得",
   "mediaUrls": [
-    "_episode_media/1207/img_07de7a4f.png",
-    "_episode_media/1207/img_0e3b37be.png"
+    "_episode_media/1207/img_5ee1b0d7.png",
+    "_episode_media/1207/img_09910b68.png",
+    "_episode_media/1207/img_5ee1b0d7.png"
   ],
   "videoUrl": "",
   "clipIndex": 11,
@@ -73,14 +74,14 @@
   "profile": "stock",
   "tier": "S",
   "heroIndex": 0,
-  "heroUrl": "_episode_media/1207/img_07de7a4f.png",
-  "heroTitle": "背离排雷法",
-  "heroLabel": "看盘干货",
-  "bayStartFrame": 48,
+  "heroUrl": "_episode_media/1207/img_5ee1b0d7.png",
+  "heroTitle": "红盘天量背离",
+  "heroLabel": "建议收藏",
+  "bayStartFrame": 54,
   "beats": [
     {
-      "f": 66,
-      "text": "高位逆势收红",
+      "f": 72,
+      "text": "逆势红盘别追",
       "kind": "keyword"
     },
     {
@@ -90,7 +91,7 @@
     },
     {
       "f": 233,
-      "text": "主力狂出排雷",
+      "text": "主力狂出防核",
       "kind": "keyword"
     }
   ],
@@ -129,7 +130,7 @@
       "out": true,
       "inStyle": "rise",
       "inDir": 1,
-      "outStyle": "rise",
+      "outStyle": "slide-up",
       "outDir": -1,
       "cardExit": 12
     }

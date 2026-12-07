@@ -1,11 +1,11 @@
 {
-  "shotKey": "neon-frame-forerun",
+  "shotKey": "neon-frame-orbit-drop",
   "durationInFrames": 271,
   "nativeFrames": 140,
   "theme": "lime",
   "renderMode": "parameterized",
-  "anchorTitle": "格尔红灯回避",
-  "subtitle": "封单低且爆量破昨收即回避",
+  "anchorTitle": "格尔红灯预警",
+  "subtitle": "爆量砸破昨收回避连板",
   "kicker": "逍遥雷达 · 12.07 复盘",
   "bullets": [
     "若封单低于1.5亿",
@@ -18,7 +18,7 @@
   "metricValue": "1.5亿",
   "metricLabel": "若封单低于1",
   "mediaUrls": [
-    "_episode_media/1207/img_d928a542.png"
+    "_episode_media/1207/img_a0ce7245.png"
   ],
   "videoUrl": "",
   "clipIndex": 21,
@@ -102,7 +102,7 @@
       "sheenEvery": 180,
       "sheenMax": 2,
       "travel": 14,
-      "pattern": "yaw",
+      "pattern": "truck",
       "dir": -1
     },
     "bridge": {
@@ -111,13 +111,13 @@
       "scale": 1.03,
       "shift": 6,
       "blur": 2.5,
-      "entryStyle": "push",
+      "entryStyle": "slide-down",
       "handoff": true,
       "in": true,
       "out": true,
-      "inStyle": "push",
+      "inStyle": "slide-down",
       "inDir": 1,
-      "outStyle": "flash",
+      "outStyle": "slide-left",
       "outDir": -1
     }
   }
