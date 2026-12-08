@@ -506,5 +506,35 @@
    "glass-card",
    "split-panel"
   ]
+ },
+ "hero_marks": {
+  "_doc": "V10 图内句级标注（仅 S 级单主图 ReadingBay）。叙事稿 units[].marks 声明 [{cue, box:[nx,ny,nw,nh], style, kind}]：cue=本段口播原文片段（按字幕逐字时间轴定帧，提前 lead_frames）；box=主图原图归一化坐标；style=spot 聚光罩 / box 描边框 / underline 手绘划线 / magnify 局部放大镜突进；kind=point 指认（下一句出现即退场）/ stack 累加（下一句后降为 50% 常驻），本轮不做跨图对比/召回。semantic_pass 用 PIL 预读主图尺寸写 props.heroSize，前端纯函数 containRect 换算到实际显示矩形，主图全程 100% contain 不裁切。未声明 marks 的段不写任何新字段，渲染与改动前逐帧一致。keep_templates：文件名命中关键词的主图自动带保护区，放大卡永不遮挡（东财日 K 截图的代码+名称头部）；叙事稿也可逐段写 keep。validate_plan.mjs 用同一套算法复算：cue 偏差 > sync_tol_frames 报错、放大卡压到保护区报错、放大收益 < magnify_min_gain 只给 WARN。",
+  "enabled": true,
+  "lead_frames": 4,
+  "sync_tol_frames": 6,
+  "min_gap_frames": 8,
+  "max_marks": 6,
+  "magnify": {
+   "width": 520,
+   "max_h": 340,
+   "max_upscale": 2.2
+  },
+  "magnify_min_gain": 1.25,
+  "keep_templates": [
+   {
+    "_doc": "东财日 K 截图（scripts/capture_eastmoney.py / 手动截图，文件名含 K线）：股票代码 + 名称头部",
+    "match": ["K线"],
+    "boxes": [[0.55, 0.145, 0.22, 0.065]]
+   }
+  ]
+ },
+ "reading_bay_backdrop": {
+  "_doc": "V10 阅读舱（ReadingBay 单主图）背景处理参数，原来写死在 ReadingBay.tsx 里：底层动效虚化 blur(px)、压暗 dim_dark/dim_light（深/浅主题 brightness 终值）、saturate 饱和度终值、scale 放大终值、vignette 径向暗角外圈不透明度。当前全部保留原默认值；任何一项与默认值不同时 semantic_pass 才会给 S 级单主图段写 props.bayBackdrop（避免无谓地让渲染缓存失效）。RollCallBay / SpotlightGalleryBay / WalkThroughBay 本轮仍为原写死值。",
+  "blur": 16,
+  "dim_dark": 0.5,
+  "dim_light": 0.74,
+  "saturate": 0.8,
+  "scale": 1.06,
+  "vignette": 0.62
  }
 }

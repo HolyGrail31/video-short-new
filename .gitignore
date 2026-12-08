@@ -13,6 +13,7 @@ Thumbs.db
 /video/
 /assets/
 /studio/public/
+/studio/build_v2/
 /自建动效/
 
 # ===== work/ 仅上传根目录下的 .txt 和 .md 文档，屏蔽所有子文件夹与音视频 =====

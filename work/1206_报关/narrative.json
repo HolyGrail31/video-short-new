@@ -51,7 +51,11 @@
       "subtitle": "公告第三条要求查验真实委托",
       "entities": ["代理委托"],
       "focus": ["公告第三条硬要求", "必须核实代理委托"],
-      "hero": "06_代理委托（表）.png"
+      "hero": "06_代理委托（表）.png",
+      "marks": [
+        { "cue": "接单前必须先", "box": [0.645, 0.531, 0.199, 0.03], "style": "underline", "kind": "stack" },
+        { "cue": "核实代理委托", "box": [0.154, 0.670, 0.323, 0.139], "style": "magnify", "kind": "point" }
+      ]
     },
     {
       "seg": "seg_07",
@@ -80,7 +84,15 @@
       "subtitle": "品名数量税号价格许可原产地",
       "entities": ["税号"],
       "focus": ["品名数量与税号", "价格许可原产地", "六项逐一比对"],
-      "hero": "10_税号（表）.png"
+      "hero": "10_税号（表）.png",
+      "marks": [
+        { "cue": "品名", "box": [0.298, 0.501, 0.201, 0.208], "style": "box", "kind": "stack" },
+        { "cue": "数量", "box": [0.5, 0.501, 0.105, 0.208], "style": "box", "kind": "stack" },
+        { "cue": "税号", "box": [0.177, 0.501, 0.12, 0.208], "style": "magnify", "kind": "stack" },
+        { "cue": "价格", "box": [0.606, 0.501, 0.135, 0.208], "style": "box", "kind": "stack" },
+        { "cue": "许可证", "box": [0.121, 0.417, 0.378, 0.05], "style": "box", "kind": "stack" },
+        { "cue": "原产地", "box": [0.742, 0.501, 0.135, 0.208], "style": "box", "kind": "stack" }
+      ]
     },
     {
       "seg": "seg_10",

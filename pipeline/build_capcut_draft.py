@@ -696,7 +696,12 @@ def assemble_capcut_draft(
     grid_data: Dict[str, Any],
     plan: Dict[str, Any],
     rendered_clips: List[Dict[str, Any]],
+    canvas: Optional[Tuple[int, int]] = None,
+    sfx_events: Optional[List[Dict[str, Any]]] = None,
+    sub_cfg: Optional[Dict[str, Any]] = None,
 ) -> List[Path]:
+    """canvas / sfx_events / sub_cfg 仅 V2 引擎传入：画幅、句级音效（v2_compile 已按 1.0s 独立短冷却筛过）、
+    字幕位置与字号；三者缺省时与 V5 产线逐字节一致。"""
     import pyJianYingDraft as draft
 
     cfg = load_config()
@@ -711,8 +716,7 @@ def assemble_capcut_draft(
         existing_dirs = [local_fallback]
 
     target_draft_root = existing_dirs[0]
-    width = 1920
-    height = 1080
+    width, height = canvas if canvas else (1920, 1080)
     fps = 30
     total_duration = float(grid_data.get("total_duration", 15.0))
     subtitles = grid_data.get("subtitles", [])
@@ -812,7 +816,7 @@ def assemble_capcut_draft(
             fill_cursor_us += chunk_us
             rem_video_us -= chunk_us
 
-        if clip_start_us - last_sfx_trigger_us >= 3_600_000:
+        if sfx_events is None and clip_start_us - last_sfx_trigger_us >= 3_600_000:
             chosen_sfx = role_sfx.get(str(clip.get("role", "")), sfx_map["nd_soft_tick"])
             sfx_dur_sec = get_audio_duration(chosen_sfx) or 0.25
             sfx_dur_us = max(50_000, int(round(sfx_dur_sec * 1_000_000)))
@@ -833,6 +837,22 @@ def assemble_capcut_draft(
         video_cursor_us += clip_dur_us
 
     body_end_us = video_cursor_us
+
+    # V2：句级音效（帧号来自 v2_plan.json，已在编译期按 1.0s 独立短冷却去重；这里再做一次同轨防重叠）
+    if sfx_events:
+        v2_sfx = {"tick": "nd_soft_tick", "glide": "nd_card_glide", "whoosh": "nd_sub_whoosh", "swoosh": "swoosh", "pop": "pop", "chime": "chime"}
+        last_end = -1
+        for ev in sorted(sfx_events, key=lambda e: e["f"]):
+            sp = sfx_map.get(v2_sfx.get(str(ev.get("name")), "nd_soft_tick"), sfx_map["nd_soft_tick"])
+            st_us = intro_offset_us + int(round(float(ev["f"]) / fps * 1_000_000))
+            du_us = max(50_000, int(round((get_audio_duration(sp) or 0.25) * 1_000_000)))
+            if st_us < last_end + 40_000 or st_us + du_us > body_end_us:
+                continue
+            script.add_segment(
+                draft.AudioSegment(str(sp.resolve()), draft.Timerange(st_us, du_us), source_timerange=draft.Timerange(0, du_us), volume=float(ev.get("volume", 0.3))),
+                sfx_track,
+            )
+            last_end = st_us + du_us
 
     if brand_bgm["outro"] is not None:
         v_outro_mat = draft.VideoMaterial(str(brand_bgm["outro"].resolve()))
@@ -904,13 +924,13 @@ def assemble_capcut_draft(
                 text_str,
                 draft.Timerange(st_us, dur_us),
                 style=draft.TextStyle(
-                    size=7.0,
+                    size=float((sub_cfg or {}).get("size", 7.0)),
                     bold=True,
                     color=base_text_color,
                     align=1,
-                    auto_wrapping=False,
+                    auto_wrapping=bool((sub_cfg or {}).get("wrap", False)),
                 ),
-                clip_settings=draft.ClipSettings(transform_y=-0.78),
+                clip_settings=draft.ClipSettings(transform_y=float((sub_cfg or {}).get("transform_y", -0.78))),
                 border=draft.TextBorder(color=border_color, width=44.0),
             ),
             text_track,
@@ -994,10 +1014,37 @@ def run_full_pipeline(
     max_render_clips: Optional[int] = None,
     profile: Optional[str] = None,
     semantic: bool = True,
+    engine: str = "v5",
+    aspect: Optional[str] = None,
+    world: Optional[str] = None,
 ) -> Dict[str, Any]:
     episode_dir = episode_dir.resolve()
     draft_name = draft_name or episode_dir.name
     studio_dir = ROOT_DIR / "studio"
+
+    if engine == "v2":
+        # V2 叙事世界引擎：预处理 → 编译 + 门禁（--strict）→ 一次 bundle + 分块渲染（静音）→ 剪映总装
+        # （原配音 WAV / 原生 SRT 字幕 / 句级 UI_SFX_Audio / BGM / 水印）。不读写 episode_plan.json。
+        grid_data, _ = prepare_episode(episode_dir)
+        cmd = [sys.executable, str(PIPELINE_DIR / "v2_compile.py"), "--episode", str(episode_dir), "--strict"]
+        if aspect:
+            cmd += ["--aspect", aspect]
+        if world:
+            cmd += ["--world", world]
+        subprocess.run(cmd, cwd=str(ROOT_DIR), check=True)
+        v2_plan_path = episode_dir / "v2_plan.json"
+        subprocess.run([sys.executable, str(PIPELINE_DIR / "v2_render.py"), "--plan", str(v2_plan_path)] + (["--force"] if force_render else []), cwd=str(ROOT_DIR), check=True)
+        v2_plan = json.loads(v2_plan_path.read_text(encoding="utf-8"))
+        manifest = json.loads((episode_dir / "v2_render" / "manifest.json").read_text(encoding="utf-8"))
+        spec = json.loads((studio_dir / "src" / "v2" / "v2_spec.json").read_text(encoding="utf-8"))
+        asp = spec["aspects"][v2_plan["aspect"]]
+        clips = [{"resolved_video_path": c["path"], "duration": c["frames"] / 30.0, "role": ""} for c in manifest["chunks"]]
+        audio_path = ensure_audio_wav(episode_dir, target_duration=float(grid_data["total_duration"]))
+        draft_paths = assemble_capcut_draft(
+            episode_dir=episode_dir, draft_name=draft_name, audio_path=audio_path, grid_data=grid_data,
+            plan=v2_plan, rendered_clips=clips, canvas=(asp["w"], asp["h"]), sfx_events=v2_plan.get("sfx") or [], sub_cfg=asp.get("sub"),
+        )
+        return {"episode": episode_dir.name, "engine": "v2", "draft_paths": [str(p) for p in draft_paths], "chunks": len(clips), "total_duration": grid_data["total_duration"]}
 
     # 1. 预处理 SRT 与素材
     grid_data, _ = prepare_episode(episode_dir)
@@ -1068,6 +1115,9 @@ def main() -> None:
     parser.add_argument("--profile", default=None, help="V5 语义分级题材预设: stock / customs / quant（默认按期号目录名自动识别）")
     parser.add_argument("--no-semantic", action="store_true", help="关闭 V5 语义分级（回退 V4 纯动效行为）")
     parser.add_argument("--max-render-clips", type=int, default=None, help="可选：限制真实 Remotion 渲染的切片数（其余段使用本地样片快速合成草稿）")
+    parser.add_argument("--engine", default="v5", choices=["v5", "v2"], help="v2 = 叙事世界引擎（一期一世界，读 narrative.json，不用 episode_plan.json）")
+    parser.add_argument("--aspect", default=None, choices=["16:9", "9:16", "3:4"], help="V2 画幅（缺省读 narrative.json → v2.aspect，再缺省 16:9）")
+    parser.add_argument("--world", default=None, help="V2 世界主题: crimson / midnight / aurora / ember / graphite / lime / paper / porcelain / sand")
     args = parser.parse_args()
 
     run_full_pipeline(
@@ -1080,6 +1130,9 @@ def main() -> None:
         max_render_clips=args.max_render_clips,
         profile=args.profile,
         semantic=not args.no_semantic,
+        engine=args.engine,
+        aspect=args.aspect,
+        world=args.world,
     )
 
 

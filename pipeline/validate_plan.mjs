@@ -290,6 +290,157 @@ if (plan.selection_coverage) {
   console.log(`[validate_plan] V5.4 selection: picked ${cov.picked} · on screen ${cov.covered} · not used ${listed.size} · borrowed ${(cov.borrowed || []).length} · distinct used ${usedPicked}`);
 }
 
+// ───── V10 图内句级标注门禁（仅含 props.heroMarks 的段；未声明 marks 的期数此段完全不执行） ─────
+// cue 逐字时间轴与 pipeline/semantic_pass.py → cue_char_frame 同一算法；containRect / magnifySize /
+// placeMagnifier 与 studio/src/components/HeroMarks.tsx 同一算法——三处改动必须同步。
+const hmClips = clips.filter((c) => Array.isArray(c.props?.heroMarks) && c.props.heroMarks.length);
+if (hmClips.length) {
+  const rules = plan.semantic_rules || {};
+  const LEAD = Number(rules.hero_mark_lead_frames ?? 4);
+  const TOL = Number(rules.hero_mark_sync_tol_frames ?? 6);
+  const GAP = Number(rules.hero_mark_min_gap_frames ?? 8);
+  const MR = rules.hero_magnify || {};
+  const MAG = { width: Number(MR.width ?? 520), maxH: Number(MR.max_h ?? 340), maxUpscale: Number(MR.max_upscale ?? 2.2) };
+  const MIN_GAIN = Number(rules.hero_magnify_min_gain ?? 1.25);
+  const STYLES = new Set(["spot", "box", "underline", "magnify"]);
+  const KINDS = new Set(["point", "stack"]);
+  const FPS = Number(plan.fps) || 30;
+  // ReadingBay.tsx 卡片几何与安全区（屏幕坐标）
+  const CARD = {
+    "glass-card": { w: 1240, h: 698, left: 340, top: 134, safe: { x: 40, y: 96, w: 1840, h: 776 } },
+    "split-panel": { w: 1188, h: 668, left: 72, top: 150, safe: { x: 40, y: 110, w: 1250, h: 750 } },
+  };
+  let subs = [];
+  const gridPath = join(episodeDir, "timeline_grid.json");
+  if (existsSync(gridPath)) {
+    try { subs = JSON.parse(readFileSync(gridPath, "utf8")).subtitles || []; } catch (e) { warnings.push(`V10: cannot read timeline_grid.json (${e.message}), cue sync not re-checked`); }
+  } else {
+    warnings.push("V10: timeline_grid.json not found, cue sync not re-checked");
+  }
+  const CLEAN = new RegExp("[\\s，。！？；：、,.!?;:“”\"'（）()【】\\[\\]《》<>|/\\\\-]+", "g");
+  const clean = (s) => String(s || "").replace(CLEAN, "");
+  const findSub = (arr, sub) => {
+    for (let i = 0; i + sub.length <= arr.length; i++) {
+      let ok = true;
+      for (let j = 0; j < sub.length; j++) if (arr[i + j] !== sub[j]) { ok = false; break; }
+      if (ok) return i;
+    }
+    return -1;
+  };
+  const cueCharFrame = (token, c) => {
+    const st = Number(c.start_sec), ed = Number(c.end_sec);
+    const tk = [...clean(token)];
+    if (!tk.length) return null;
+    const chars = [], times = [];
+    for (const s of subs) {
+      const s0 = Number(s.start || 0), s1 = Number(s.end || 0);
+      if (s1 <= st || s0 >= ed) continue;
+      const t = [...clean(s.text)];
+      const n = Math.max(1, t.length);
+      t.forEach((ch, k) => { chars.push(ch); times.push(s0 + ((s1 - s0) * k) / n); });
+    }
+    let at = findSub(chars, tk);
+    if (at < 0) {
+      const dg = [...clean((String(token).match(/\d+(?:\.\d+)?/g) || []).join(""))];
+      at = dg.length >= 2 ? findSub(chars, dg) : -1;
+    }
+    if (at < 0) return null;
+    return Math.max(0, Math.round((Math.max(times[at], st) - st) * FPS));
+  };
+  const containRect = (bw, bh, iw, ih) => { const s = Math.min(bw / iw, bh / ih); const w = iw * s, h = ih * s; return { x: (bw - w) / 2, y: (bh - h) / 2, w, h }; };
+  const markRect = (cr, b) => ({ x: cr.x + b[0] * cr.w, y: cr.y + b[1] * cr.h, w: b[2] * cr.w, h: b[3] * cr.h });
+  const magnifySize = (b, iw, ih) => {
+    const sw = Math.max(1, b[2] * iw), sh = Math.max(1, b[3] * ih);
+    let w = Math.min(MAG.width, sw * MAG.maxUpscale), h = (w * sh) / sw;
+    if (h > MAG.maxH) { h = MAG.maxH; w = (h * sw) / sh; }
+    return { w, h };
+  };
+  const overlap = (a, b) => { const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x); const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y); return w > 0 && h > 0 ? w * h : 0; };
+  const inflate = (r, d) => ({ x: r.x - d, y: r.y - d, w: r.w + 2 * d, h: r.h + 2 * d });
+  const clampInto = (r, s) => ({ ...r, x: Math.max(s.x, Math.min(s.x + s.w - r.w, r.x)), y: Math.max(s.y, Math.min(s.y + s.h - r.h, r.y)) });
+  const placeMagnifier = (region, size, safe, avoid) => {
+    const G = 28, cx = region.x + region.w / 2, cy = region.y + region.h / 2;
+    const cands = [
+      { x: region.x + region.w + G, y: cy - size.h / 2, w: size.w, h: size.h },
+      { x: region.x - G - size.w, y: cy - size.h / 2, w: size.w, h: size.h },
+      { x: cx - size.w / 2, y: region.y + region.h + G, w: size.w, h: size.h },
+      { x: cx - size.w / 2, y: region.y - G - size.h, w: size.w, h: size.h },
+    ].map((r) => clampInto(r, safe));
+    const blockers = [inflate(region, 12), ...avoid];
+    let best = cands[0], bestScore = Infinity;
+    for (const r of cands) { const sc = blockers.reduce((a, b) => a + overlap(r, b), 0); if (sc < bestScore - 0.5) { best = r; bestScore = sc; } }
+    return best;
+  };
+  const isBox = (b) => Array.isArray(b) && b.length === 4 && b.every((v) => Number.isFinite(Number(v)))
+    && b[0] >= 0 && b[1] >= 0 && b[2] > 0.004 && b[3] > 0.004 && b[0] + b[2] <= 1.0001 && b[1] + b[3] <= 1.0001;
+  let nMarks = 0, nMag = 0, offsync = 0, keepHit = 0;
+  for (const c of hmClips) {
+    const label = c.clip_id || "clip_?";
+    const p = c.props || {};
+    const tier = p.tier || c.tier;
+    if (tier !== "S" || !p.heroUrl || (p.rollcall || []).length || (p.formula?.lines || []).length) {
+      warnings.push(`${label}: heroMarks only render on S-tier single-hero ReadingBay (this clip will ignore them)`);
+      continue;
+    }
+    const sz = p.heroSize;
+    if (!Array.isArray(sz) || sz.length !== 2 || !(Number(sz[0]) > 0 && Number(sz[1]) > 0)) {
+      errors.push(`${label}: heroMarks without valid props.heroSize [w,h] (PIL 预读缺失，前端禁止 onLoad 测量)`);
+      continue;
+    }
+    const [iw, ih] = sz.map(Number);
+    const variant = p.readingBayVariant === "split-panel" ? "split-panel" : "glass-card";
+    const g = CARD[variant];
+    const cr = containRect(g.w, g.h, iw, ih);
+    const safe = { x: g.safe.x - g.left, y: g.safe.y - g.top, w: g.safe.w, h: g.safe.h };
+    const chips = (p.beats || []).filter((b) => b && b.text);
+    const avoid = variant === "glass-card" && chips.length ? [{ x: g.w / 2 - 430, y: g.h - 40, w: 860, h: 92 }] : [];
+    const keeps = (p.heroKeep || []).filter(isBox).map((b) => markRect(cr, b));
+    const bay = Number(p.bayStartFrame);
+    const tf = Number(c.total_frames || p.durationInFrames || 0);
+    let lastF = -1e9;
+    const summary = [];
+    p.heroMarks.forEach((m, k) => {
+      nMarks++;
+      const tag = `${label} mark#${k + 1}「${m.cue || ""}」`;
+      if (!STYLES.has(m.style)) errors.push(`${tag}: invalid style "${m.style}"`);
+      if (m.kind && !KINDS.has(m.kind)) errors.push(`${tag}: kind "${m.kind}" not supported this round (point/stack only)`);
+      if (!isBox(m.box)) { errors.push(`${tag}: box ${JSON.stringify(m.box)} must be normalized [nx,ny,nw,nh] inside the image (0~1)`); return; }
+      const f = Number(m.f);
+      if (!Number.isFinite(f) || f < bay + 16 || f > tf - 12) errors.push(`${tag}: f=${m.f} outside reading window [${bay + 16}, ${tf - 12}]`);
+      if (f < lastF + GAP) errors.push(`${tag}: f=${f} less than ${GAP}f after previous mark (${lastF})`);
+      lastF = f;
+      let syncTxt = "cue?";
+      if (m.cue && subs.length) {
+        const cf = cueCharFrame(m.cue, c);
+        if (cf === null) warnings.push(`${tag}: cue not found in this clip's subtitles (fallback timing)`);
+        else {
+          const d = f + LEAD - cf;
+          syncTxt = `spoken ${cf}f Δ${d >= 0 ? "+" : ""}${d}f`;
+          if (Math.abs(d) <= TOL) { /* in sync */ }
+          else if (cf - LEAD < bay + 16) { syncTxt += "(delayed)"; warnings.push(`${tag}: spoken at ${cf}f, before reading card lands (${bay + 16}f) — delayed to ${f}f`); }
+          else { offsync++; errors.push(`${tag}: mark at ${f}f (+${LEAD} lead) vs spoken at ${cf}f — off by ${d}f (> ±${TOL}f)`); }
+        }
+      }
+      const region = markRect(cr, m.box);
+      if (m.style === "magnify") {
+        nMag++;
+        const size = magnifySize(m.box, iw, ih);
+        const t = placeMagnifier(region, size, safe, [...keeps, ...avoid]);
+        const hitKeep = keeps.reduce((a, r) => a + overlap(t, r), 0);
+        if (hitKeep > 0) { keepHit++; errors.push(`${tag}: magnifier ${JSON.stringify(t)} covers a protected area (代码角 / Logo) by ${hitKeep.toFixed(0)}px²`); }
+        if (overlap(t, inflate(region, 12)) > 0) warnings.push(`${tag}: magnifier overlaps its own source region (no free candidate slot)`);
+        const gain = size.w / Math.max(1, region.w);
+        if (gain < MIN_GAIN) warnings.push(`${tag}: magnify gain ${gain.toFixed(2)}× < ${MIN_GAIN}× (source region too large for a useful close-up)`);
+        summary.push(`#${k + 1} magnify@${f}f ${syncTxt} → (${Math.round(t.x + g.left)},${Math.round(t.y + g.top)}) ${Math.round(t.w)}×${Math.round(t.h)} gain ${gain.toFixed(2)}× src↑${(size.w / (m.box[2] * iw)).toFixed(2)}×`);
+      } else {
+        summary.push(`#${k + 1} ${m.style}/${m.kind || "point"}@${f}f ${syncTxt}`);
+      }
+    });
+    console.log(`[validate_plan] V10 ${label} ${variant} ${iw}×${ih} keep ${keeps.length}: ${summary.join(" | ")}`);
+  }
+  console.log(`[validate_plan] V10 hero marks: clips ${hmClips.length} · marks ${nMarks} · magnify ${nMag} · off-sync ${offsync} · keep-covered ${keepHit}`);
+}
+
 if (peakCount > 4) {
   errors.push(`too many peak impact shots (${peakCount} > 4 max allowed)`);
 }

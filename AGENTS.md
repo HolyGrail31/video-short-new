@@ -118,3 +118,27 @@
 - **分段锁**：已有 narrative.json / episode_plan.json 的期数重跑预处理时沿用原分段、只更新字幕；需要重新分段加 `--regroup`。
 - **正推接力**：S 级接管帧对齐重点被说出的时刻并吸附到镜头自己的揭示帧，卡片 / 公式板沿底层动效自己的运动方向飞入（`motion.handoff`）。
 - **公式推演板**（`studio/src/components/FormulaBoard.tsx`）：叙事稿 `formula` 或自动提取；深色板 + 粉笔白，逐行按口播手写，运算符强调色，结果行手绘下划线（`semantic_tiers.json → formula`）。
+
+### V10 补丁（2026-12-08）：图内句级标注（S 级单主图 ReadingBay，16:9 最小验证闭环）
+- **叙事稿**：S 级单主图段可写 `marks`（规范见 `prompts/narrative_spec.md`）：`cue` 口播原文 + `box` 原图归一化坐标 + `style`（spot 聚光罩 / box 描边框 / underline 手绘划线 / magnify 局部放大镜突进）+ `kind`（point 指认 / stack 累加）。本轮不做跨图对比 / 召回。
+- **排片**：`semantic_pass.py` 按字幕逐字时间轴给每条标注定帧（提前 `lead_frames`），用 PIL 预读主图尺寸写 `props.heroSize`，文件名命中 `keep_templates` 的主图自动带保护区 `props.heroKeep`（东财 K 线代码角）。未写 `marks` 的段 props 一个字节不变（已用开关对照脚本验证零回归）。
+- **渲染**：`studio/src/components/HeroMarks.tsx`；前端纯函数 `containRect` 换算到主图实际显示矩形，严禁 `onLoad` 测量；主图全程 100% `contain`；放大卡尺寸受源图像素约束（≤ `max_upscale` 倍），落位避开源区域 / 保护区 / 跟读胶囊。
+- **门禁**：`validate_plan.mjs` 独立复算 —— cue 偏差 > ±`sync_tol_frames`（6f）、放大卡压到保护区、缺 `heroSize`、框越界、帧超出阅读窗口均报错；口播早于卡片落座被顺延、放大收益不足只给 WARN。
+- **阅读舱背景**：`semantic_tiers.json → reading_bay_backdrop`（blur / dim / saturate / scale / vignette，当前全为原默认值，与默认不同才下发 `props.bayBackdrop`）。其余 3 个 Bay 本轮仍为写死值。
+- **预览不覆盖正式分镜**：`python pipeline/semantic_pass.py --episode work/<期号> --out work/<期号>/episode_plan.v10_preview.json`，再对该文件跑 `validate_plan.mjs --strict`；`episode_plan.json` / 备份 / 报告一律不动。
+- 规则可调：`profiles/semantic_tiers.json → hero_marks`。剪映音效轨本轮未改（下一轮接句级卡点时需独立短冷却 0.8~1.2s，不复用现行 3.6s）。
+
+---
+
+## 五、 V2 叙事世界引擎（2026-12-08 起，新一期推荐；旧 V5 产线命令不变、互不影响）
+
+**一句话成片**：`python pipeline/build_capcut_draft.py --episode work/<期号> --engine v2 [--aspect 9:16] [--world crimson]`
+（= prepare_episode → `v2_compile.py --strict` 门禁 → 一次 `remotion bundle` + 按翻页边界 `--frames=a-b` 分块渲染静音画面 → 剪映总装：原配音 WAV / 原生 SRT 字幕 / 句级 `UI_SFX_Audio` / BGM / 水印）。
+
+- **一期一世界**：每个口播段 = 调查板上一个站点，摄影机在同一空间移动；每 4~6 站纵向翻页（甩镜 + 纸边扫过），没有灯箱、没有硬切黑屏。
+- **智能体只写 `narrative.json`**（V2 字段见 `prompts/narrative_spec.md` 末节）；不写 TSX、不写节拍表、不读 `episode_plan.json`。
+- **四维解耦**：题材（narrative 内容）× 世界（9 套：8 套 Look + crimson）× 画幅（16:9 / 9:16 / 3:4）× 8 个原语（evidence / notes / contrast / bars / verdict / chapter / checklist / mood）。
+- **唯一常量源**：`studio/src/v2/v2_spec.json`（画幅安全区、竖屏右侧交互区、字号阶梯、运镜、门禁阈值），前端与编译器同读。
+- **代码**：`studio/src/v2/`（`Episode.tsx` 合成 `V2Episode`、`Prims.tsx` 原语、`Lens.ts` 自研证物透镜着色器、`theme.ts`、`world.ts`）、`pipeline/v2_compile.py`（编译 + 门禁）、`pipeline/v2_render.py`（分块渲染 + 闭合校验 + 证物黑屏抽检）。
+- **验收门禁**：`python pipeline/v2_compile.py --episode work/<期号> --strict`（0 ERROR）→ `python pipeline/v2_render.py --plan work/<期号>/v2_plan.json --plan-only`（分块闭合 PASS）→ `cd studio && npx tsc --noEmit`。
+- **红线照旧**：证物图全程源图完整绘制，推镜前先完整展示全貌 ≥20f（门禁）；不切配音 WAV；不在剪映里加转场。

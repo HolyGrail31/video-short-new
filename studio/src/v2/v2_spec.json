@@ -1,0 +1,41 @@
+{
+  "_doc": "V2 叙事世界引擎唯一几何/字号/运镜常量源：studio/src/v2/*.tsx 与 pipeline/v2_compile.py 同时读取本文件，改这里两边同步生效，严禁在任一侧写死副本。",
+  "fps": 30,
+  "pad": 40,
+  "aspects": {
+    "16:9": {
+      "w": 1920, "h": 1080,
+      "safe": { "x": 70, "y": 56, "w": 1780, "h": 800 },
+      "zone": null, "rightReserve": 0,
+      "grid": [3, 2], "gap": [200, 160], "pageGap": 260,
+      "minFont": 24,
+      "type": { "hero": 132, "h1": 92, "h2": 60, "num": 96, "body": 40, "label": 28 },
+      "sub": { "transform_y": -0.78, "size": 7.0, "wrap": false }
+    },
+    "9:16": {
+      "w": 1080, "h": 1920,
+      "safe": { "x": 40, "y": 96, "w": 1000, "h": 1230 },
+      "zone": { "x": 940, "y": 560, "w": 140, "h": 1200 }, "rightReserve": 100,
+      "grid": [1, 6], "gap": [160, 180], "pageGap": 220,
+      "minFont": 28,
+      "type": { "hero": 120, "h1": 88, "h2": 60, "num": 100, "body": 46, "label": 34 },
+      "sub": { "transform_y": -0.48, "size": 9.0, "wrap": true }
+    },
+    "3:4": {
+      "w": 1080, "h": 1440,
+      "safe": { "x": 50, "y": 64, "w": 980, "h": 1010 },
+      "zone": null, "rightReserve": 0,
+      "grid": [2, 3], "gap": [160, 160], "pageGap": 220,
+      "minFont": 28,
+      "type": { "hero": 116, "h1": 84, "h2": 56, "num": 92, "body": 44, "label": 34 },
+      "sub": { "transform_y": -0.62, "size": 8.5, "wrap": true }
+    }
+  },
+  "camera": { "lead": 14, "move": 18, "pageMove": 32, "dip": 0.06, "pageDip": 0.14, "driftPx": 14, "driftZoom": 0.012, "arc": 0.05, "maxLowFontFrames": 10 },
+  "page": { "min": 4 },
+  "mount": { "pre": 40, "post": 30 },
+  "maxCanvas": 6,
+  "evidence": { "sheetPad": 14, "enter": 14, "fullViewMin": 20, "pushZoom": 2.2, "pushK": 0.3, "pushIn": 16, "releaseBefore": 28, "releaseDur": 20 },
+  "sfx": { "cooldown": 30 },
+  "monotony": { "maxRun": 2, "maxShare": 0.35, "minDistinct": 5, "minDistinctAfterSec": 60 }
+}

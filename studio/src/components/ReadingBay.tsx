@@ -16,11 +16,17 @@
 //                   两者共享同一套背景虚化 / livingStill / cardExit / handoffCard / pickupPose 时间原语，
 //                   只是几何尺寸与图文排布不同。由 pipeline/semantic_pass.py 按 LRU 写入
 //                   props.readingBayVariant，与 RollCallBay 的 bayVariant 轮换同一套思路。
+//
+// V10 图内句级标注（props.heroMarks + heroSize，见 HeroMarks.tsx）：主图仍 100% contain，标注层作为卡片的
+//   同级元素、复用与卡片逐位相同的 transform / opacity / filter，因此跟随入场、活静帧漂移与出场；
+//   未下发 heroMarks 时不挂载该层，原卡片 DOM 与数值一个字节都不变。
+//   背景虚化 / 压暗参数改为可配（props.bayBackdrop，缺省 BAY_BACKDROP_DEFAULT = 原写死值）。
 import React from 'react';
 import { AbsoluteFill, Img, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import { EASE, Grain, mix, ramp, softShadow } from '../_fixtures/Polish';
 import { alpha, Look, Sheen } from '../_fixtures/Look';
 import { BridgeCfg, GhostCfg, GHOST_DEFAULT, LivingStillCfg, MOTION_DEFAULTS, cardExit, handoffBg, handoffCard, livingStill, pickupPose } from './ShotHoldShell';
+import { BAY_BACKDROP_DEFAULT, BayBackdropCfg, HeroMark, HeroMarksLayer, MagnifyCfg, NBox, Rect } from './HeroMarks';
 
 export interface SemanticBeat {
   /** 相对本段起点的帧号（semantic_pass 按 SRT 计算，已提前 3 帧） */
@@ -157,8 +163,22 @@ export interface ReadingBayProps {
   ghostCfg?: GhostCfg;
   /** V8.4 版式轮换（缺省 'glass-card'，与改动前行为逐帧一致） */
   variant?: ReadingBayVariant;
+  /** V10 图内句级标注（缺省无，不挂载标注层） */
+  marks?: HeroMark[];
+  /** V10 主图原始像素尺寸（PIL 预读），containRect 纯函数计算用 */
+  imgSize?: [number, number];
+  /** V10 保护区（归一化原图坐标），放大卡永不遮挡 */
+  keep?: NBox[];
+  /** V10 放大卡参数（缺省 MAGNIFY_DEFAULT） */
+  magnify?: Partial<MagnifyCfg>;
+  /** V10 背景虚化 / 压暗参数（缺省 = V5~V9 原写死数值） */
+  backdrop?: Partial<BayBackdropCfg>;
   children: React.ReactNode;
 }
+
+// V10 屏幕安全区（顶部台标、底部 y>880 剪映字幕轨之上；split-panel 不越过右侧信息栏）
+const MARK_SAFE_GLASS: Rect = { x: 40, y: 96, w: 1840, h: 776 };
+const MARK_SAFE_SPLIT: Rect = { x: 40, y: 110, w: 1250, h: 750 };
 
 export const ReadingBay: React.FC<ReadingBayProps> = ({
   look,
@@ -173,6 +193,11 @@ export const ReadingBay: React.FC<ReadingBayProps> = ({
   pickup,
   ghostCfg,
   variant = 'glass-card',
+  marks,
+  imgSize,
+  keep,
+  magnify,
+  backdrop,
   children,
 }) => {
   const frame = useCurrentFrame();
@@ -208,11 +233,12 @@ export const ReadingBay: React.FC<ReadingBayProps> = ({
     ? pickupPose(enter, { x: gcfg.x, y: gcfg.y, w: gcfg.w, h: gcfg.h }, { x: cardLeft, y: cardTop, w: cardW, h: cardH }, { ax: 0.5, ay: 0.6 })
     : null;
 
-  const dim = look.dark ? 0.5 : 0.74;
+  const bd: BayBackdropCfg = { ...BAY_BACKDROP_DEFAULT, ...(backdrop || {}) };
+  const dim = look.dark ? bd.dimDark : bd.dimLight;
   const bgStyle: React.CSSProperties = active
     ? {
-        filter: `blur(${(pull * 16).toFixed(2)}px) saturate(${mix(1, 0.8, pull).toFixed(3)}) brightness(${mix(1, dim, pull).toFixed(3)})`,
-        transform: hstyle ? handoffBg(hstyle, pull, dir) : `scale(${mix(1, 1.06, pull).toFixed(4)})`,
+        filter: `blur(${(pull * bd.blur).toFixed(2)}px) saturate(${mix(1, bd.saturate, pull).toFixed(3)}) brightness(${mix(1, dim, pull).toFixed(3)})`,
+        transform: hstyle ? handoffBg(hstyle, pull, dir) : `scale(${mix(1, bd.scale, pull).toFixed(4)})`,
         transformOrigin: '50% 50%',
       }
     : {};
@@ -224,6 +250,17 @@ export const ReadingBay: React.FC<ReadingBayProps> = ({
   const cardYaw = (pp ? 0 : hc.ry) + pose.ry * enter + ex.ry;
   const cardBright = hc.bright * ex.bright;
   const chips = beats.filter((b) => b && b.text).slice(0, 3);
+  // V10：卡片变换抽成一份，卡片本体与标注层共用（数值与改动前逐位一致）
+  const cardFilter =
+    [hc.blur > 0.05 ? `blur(${hc.blur.toFixed(2)}px)` : '', cardBright > 1.001 ? `brightness(${cardBright.toFixed(3)})` : '']
+      .filter(Boolean)
+      .join(' ') || undefined;
+  const cardTransform = `translate(${cardX.toFixed(2)}px, ${cardY.toFixed(2)}px) rotateX(${cardTilt.toFixed(3)}deg) rotateY(${cardYaw.toFixed(3)}deg) scale(${cardScale.toFixed(4)})`;
+  const hasMarks = Boolean(marks && marks.length && imgSize && imgSize[0] > 0 && imgSize[1] > 0);
+  const safeScreen = isSplit ? MARK_SAFE_SPLIT : MARK_SAFE_GLASS;
+  const markSafe: Rect = { x: safeScreen.x - cardLeft, y: safeScreen.y - cardTop, w: safeScreen.w, h: safeScreen.h };
+  // glass-card 下沿跟读胶囊带：放大卡避让（split-panel 的胶囊在右侧信息栏，已被安全区排除）
+  const markAvoid: Rect[] = !isSplit && chips.length ? [{ x: cardW / 2 - 430, y: cardH - 40, w: 860, h: 92 }] : [];
 
   return (
     <AbsoluteFill>
@@ -233,7 +270,7 @@ export const ReadingBay: React.FC<ReadingBayProps> = ({
           {/* 主题色压暗层：保证任何底片上标题都可读 */}
           <AbsoluteFill
             style={{
-              background: `radial-gradient(ellipse 70% 62% at 50% 46%, ${alpha(look.bg[1], 0.18 * pull)} 0%, ${alpha(look.bg[2], 0.62 * pull)} 100%)`,
+              background: `radial-gradient(ellipse 70% 62% at 50% 46%, ${alpha(look.bg[1], 0.18 * pull)} 0%, ${alpha(look.bg[2], bd.vignette * pull)} 100%)`,
             }}
           />
 
@@ -317,11 +354,8 @@ export const ReadingBay: React.FC<ReadingBayProps> = ({
                 border: `1px solid ${look.line}`,
                 boxShadow: softShadow(60, { color: look.shadow, strength: 1.25 }),
                 opacity: fade * ex.opacity,
-                filter:
-                  [hc.blur > 0.05 ? `blur(${hc.blur.toFixed(2)}px)` : '', cardBright > 1.001 ? `brightness(${cardBright.toFixed(3)})` : '']
-                    .filter(Boolean)
-                    .join(' ') || undefined,
-                transform: `translate(${cardX.toFixed(2)}px, ${cardY.toFixed(2)}px) rotateX(${cardTilt.toFixed(3)}deg) rotateY(${cardYaw.toFixed(3)}deg) scale(${cardScale.toFixed(4)})`,
+                filter: cardFilter,
+                transform: cardTransform,
                 transformOrigin: '50% 60%',
               }}
             >
@@ -353,6 +387,36 @@ export const ReadingBay: React.FC<ReadingBayProps> = ({
                 }}
               />
             </div>
+            {hasMarks ? (
+              <div
+                style={{
+                  position: 'absolute',
+                  left: 0,
+                  top: 0,
+                  width: '100%',
+                  height: '100%',
+                  opacity: fade * ex.opacity,
+                  filter: cardFilter,
+                  transform: cardTransform,
+                  transformOrigin: '50% 60%',
+                  pointerEvents: 'none',
+                }}
+              >
+                <HeroMarksLayer
+                  look={look}
+                  src={src}
+                  marks={marks!}
+                  imgSize={imgSize!}
+                  cardW={cardW}
+                  cardH={cardH}
+                  safe={markSafe}
+                  avoid={markAvoid}
+                  keep={keep}
+                  magnify={magnify}
+                  start={s}
+                />
+              </div>
+            ) : null}
           </div>
 
           {/* 跟读要点 —— glass-card：横向胶囊挂在卡片下沿（原版，零回归） */}

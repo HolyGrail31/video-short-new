@@ -52,6 +52,17 @@ export interface ShotcraftClipProps {
    * 两者消费同一份 heroUrl/heroTitle/heroLabel/beats，只是呈现手法不同；由 semantic_pass.py 按不重复
    * 轮换规则写入，与 bayVariant 轮换同一套思路。 */
   readingBayVariant?: 'glass-card' | 'split-panel';
+  // ── V10 图内句级标注（仅 S 级单主图 ReadingBay；未下发时渲染与改动前逐帧一致，见 HeroMarks.tsx）──
+  /** 图内标注：f 相对本段起点帧号，box 为主图原图归一化 [nx,ny,nw,nh]，style 聚光罩/描边框/手绘划线/放大镜 */
+  heroMarks?: import('./HeroMarks').HeroMark[];
+  /** 主图原始像素 [w, h]（semantic_pass 用 PIL 预读；前端纯函数 containRect，不做 onLoad 测量） */
+  heroSize?: [number, number];
+  /** 保护区（东财代码角 / 船司 Logo 等），放大卡永不遮挡 */
+  heroKeep?: import('./HeroMarks').NBox[];
+  /** 放大卡参数（semantic_tiers.json → hero_marks.magnify） */
+  heroMagnify?: Partial<import('./HeroMarks').MagnifyCfg>;
+  /** 阅读舱背景虚化 / 压暗（semantic_tiers.json → reading_bay_backdrop，仅当与默认值不同才下发） */
+  bayBackdrop?: Partial<import('./HeroMarks').BayBackdropCfg>;
   /** V8.2：讲人物关系/讲资金流向——节点=已绑定实体图，边=叙事稿明确声明的关系（narrative.json flows 字段，
    * 见 prompts/narrative_spec.md）。只有这个字段非空时 bayVariant 才可能是 'network'。 */
   flows?: import('./NetworkFlowBay').NetworkFlowData;

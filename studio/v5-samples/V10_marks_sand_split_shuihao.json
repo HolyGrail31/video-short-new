@@ -1,0 +1,218 @@
+{
+  "shotKey": "Wall-Metrics",
+  "durationInFrames": 206,
+  "nativeFrames": 228,
+  "theme": "sand",
+  "renderMode": "parameterized",
+  "anchorTitle": "六项数据比对",
+  "subtitle": "品名数量税号价格许可原产地",
+  "kicker": "外贸实操 · 12.06",
+  "bullets": [
+    "品名",
+    "数量",
+    "税号",
+    "加上价格",
+    "许可证和原产地",
+    "一项都糊弄不了"
+  ],
+  "metricValue": "",
+  "metricLabel": "",
+  "mediaUrls": [
+    "_episode_media/1206/img_43074abd.png"
+  ],
+  "videoUrl": "",
+  "clipIndex": 8,
+  "brand": {
+    "profile": "customs",
+    "name": "",
+    "short": "",
+    "decor": [
+      "报关单",
+      "提单",
+      "箱单",
+      "发票",
+      "HS编码",
+      "退税",
+      "订舱",
+      "船期",
+      "清关",
+      "查验",
+      "监管方式",
+      "结汇"
+    ],
+    "decorLong": [
+      "出口报关单证清单",
+      "HS编码归类要点",
+      "订舱与船期确认",
+      "目的港清关风险",
+      "出口退税核对表",
+      "装箱与查验注意事项"
+    ],
+    "pitch": {
+      "motto": "把外贸流程讲清楚",
+      "taglines": [
+        "外贸实操 · 一看就懂",
+        "单证不出错，货物不卡关",
+        "选船订舱有门道",
+        "报关流程讲清楚"
+      ],
+      "features": [
+        "报关",
+        "单证",
+        "订舱",
+        "船期",
+        "清关",
+        "退税"
+      ],
+      "works": "外贸报关科普 · 仅供参考"
+    }
+  },
+  "profile": "customs",
+  "tier": "S",
+  "heroIndex": 0,
+  "heroUrl": "_episode_media/1206/img_43074abd.png",
+  "heroTitle": "报关单六要素",
+  "heroLabel": "必查清单",
+  "bayStartFrame": 60,
+  "beats": [
+    {
+      "f": 78,
+      "text": "品名数量与税号",
+      "kind": "keyword"
+    },
+    {
+      "f": 98,
+      "text": "价格许可原产地",
+      "kind": "keyword"
+    },
+    {
+      "f": 118,
+      "text": "六项逐一比对",
+      "kind": "keyword"
+    }
+  ],
+  "readingBayVariant": "split-panel",
+  "heroMarks": [
+    {
+      "f": 76,
+      "box": [
+        0.298,
+        0.501,
+        0.201,
+        0.208
+      ],
+      "style": "box",
+      "kind": "stack",
+      "cue": "品名",
+      "cueF": 79
+    },
+    {
+      "f": 86,
+      "box": [
+        0.5,
+        0.501,
+        0.105,
+        0.208
+      ],
+      "style": "box",
+      "kind": "stack",
+      "cue": "数量",
+      "cueF": 90
+    },
+    {
+      "f": 98,
+      "box": [
+        0.177,
+        0.501,
+        0.12,
+        0.208
+      ],
+      "style": "magnify",
+      "kind": "stack",
+      "cue": "税号",
+      "cueF": 102
+    },
+    {
+      "f": 120,
+      "box": [
+        0.606,
+        0.501,
+        0.135,
+        0.208
+      ],
+      "style": "box",
+      "kind": "stack",
+      "cue": "价格",
+      "cueF": 124
+    },
+    {
+      "f": 137,
+      "box": [
+        0.121,
+        0.417,
+        0.378,
+        0.05
+      ],
+      "style": "box",
+      "kind": "stack",
+      "cue": "许可证",
+      "cueF": 141
+    },
+    {
+      "f": 155,
+      "box": [
+        0.742,
+        0.501,
+        0.135,
+        0.208
+      ],
+      "style": "box",
+      "kind": "stack",
+      "cue": "原产地",
+      "cueF": 159
+    }
+  ],
+  "heroSize": [
+    1920,
+    1080
+  ],
+  "motion": {
+    "livingStill": {
+      "enabled": true,
+      "pushTo": 1.035,
+      "perspective": 1400,
+      "rotY": [
+        -1.8,
+        1.8
+      ],
+      "rotX": [
+        0.8,
+        -0.5
+      ],
+      "fullDriftFrames": 150,
+      "sheenStrength": 0.14,
+      "sheenFrames": 54,
+      "sheenEvery": 180,
+      "sheenMax": 2,
+      "travel": 14,
+      "pattern": "pull",
+      "dir": 1
+    },
+    "bridge": {
+      "enabled": true,
+      "frames": 6,
+      "scale": 1.03,
+      "shift": 6,
+      "blur": 2.5,
+      "entryStyle": "slide-up",
+      "handoff": true,
+      "in": true,
+      "out": true,
+      "inStyle": "slide-up",
+      "inDir": -1,
+      "outStyle": "pull",
+      "outDir": 1,
+      "cardExit": 12
+    }
+  }
+}

@@ -138,6 +138,11 @@ export const ParameterizedStage: React.FC<ShotcraftClipProps> = (props) => {
         variant={props.readingBayVariant || 'glass-card'}
         pickup={props.cameFromGhost}
         ghostCfg={props.ghostCfg}
+        marks={props.heroMarks}
+        imgSize={props.heroSize}
+        keep={props.heroKeep}
+        magnify={props.heroMagnify}
+        backdrop={props.bayBackdrop}
       >
         {shot}
       </ReadingBay>

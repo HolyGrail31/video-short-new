@@ -1,0 +1,161 @@
+{
+  "shotKey": "magician-card-flourish",
+  "durationInFrames": 186,
+  "nativeFrames": 156,
+  "theme": "sand",
+  "renderMode": "parameterized",
+  "anchorTitle": "前端核实委托",
+  "subtitle": "公告第三条要求查验真实委托",
+  "kicker": "外贸实操 · 12.06",
+  "bullets": [
+    "先看前端接单",
+    "公告第三条写得很硬",
+    "报关行接单前必须先",
+    "核实代理委托关系真不真",
+    "公告第三条硬要求",
+    "必须核实代理委托"
+  ],
+  "metricValue": "",
+  "metricLabel": "",
+  "mediaUrls": [
+    "_episode_media/1206/img_11325609.png"
+  ],
+  "videoUrl": "",
+  "clipIndex": 5,
+  "brand": {
+    "profile": "customs",
+    "name": "",
+    "short": "",
+    "decor": [
+      "报关单",
+      "提单",
+      "箱单",
+      "发票",
+      "HS编码",
+      "退税",
+      "订舱",
+      "船期",
+      "清关",
+      "查验",
+      "监管方式",
+      "结汇"
+    ],
+    "decorLong": [
+      "出口报关单证清单",
+      "HS编码归类要点",
+      "订舱与船期确认",
+      "目的港清关风险",
+      "出口退税核对表",
+      "装箱与查验注意事项"
+    ],
+    "pitch": {
+      "motto": "把外贸流程讲清楚",
+      "taglines": [
+        "外贸实操 · 一看就懂",
+        "单证不出错，货物不卡关",
+        "选船订舱有门道",
+        "报关流程讲清楚"
+      ],
+      "features": [
+        "报关",
+        "单证",
+        "订舱",
+        "船期",
+        "清关",
+        "退税"
+      ],
+      "works": "外贸报关科普 · 仅供参考"
+    }
+  },
+  "profile": "customs",
+  "tier": "S",
+  "heroIndex": 0,
+  "heroUrl": "_episode_media/1206/img_11325609.png",
+  "heroTitle": "代理报关委托",
+  "heroLabel": "前端红线",
+  "bayStartFrame": 57,
+  "beats": [
+    {
+      "f": 75,
+      "text": "公告第三条硬要求",
+      "kind": "keyword"
+    },
+    {
+      "f": 95,
+      "text": "必须核实代理委托",
+      "kind": "keyword"
+    }
+  ],
+  "readingBayVariant": "glass-card",
+  "heroMarks": [
+    {
+      "f": 98,
+      "box": [
+        0.645,
+        0.531,
+        0.199,
+        0.03
+      ],
+      "style": "underline",
+      "kind": "stack",
+      "cue": "接单前必须先",
+      "cueF": 102
+    },
+    {
+      "f": 127,
+      "box": [
+        0.154,
+        0.67,
+        0.323,
+        0.139
+      ],
+      "style": "magnify",
+      "kind": "point",
+      "cue": "核实代理委托",
+      "cueF": 131
+    }
+  ],
+  "heroSize": [
+    1920,
+    1080
+  ],
+  "motion": {
+    "livingStill": {
+      "enabled": true,
+      "pushTo": 1.035,
+      "perspective": 1400,
+      "rotY": [
+        -1.8,
+        1.8
+      ],
+      "rotX": [
+        0.8,
+        -0.5
+      ],
+      "fullDriftFrames": 150,
+      "sheenStrength": 0.14,
+      "sheenFrames": 54,
+      "sheenEvery": 180,
+      "sheenMax": 2,
+      "travel": 14,
+      "pattern": "yaw",
+      "dir": -1
+    },
+    "bridge": {
+      "enabled": true,
+      "frames": 6,
+      "scale": 1.03,
+      "shift": 6,
+      "blur": 2.5,
+      "entryStyle": "spin",
+      "handoff": true,
+      "in": true,
+      "out": true,
+      "inStyle": "spin",
+      "inDir": 1,
+      "outStyle": "push",
+      "outDir": -1,
+      "cardExit": 12
+    }
+  }
+}

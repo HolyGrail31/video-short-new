@@ -1,0 +1,177 @@
+{
+  "shotKey": "circle-match-iris",
+  "durationInFrames": 198,
+  "nativeFrames": 165,
+  "theme": "lime",
+  "renderMode": "parameterized",
+  "anchorTitle": "中际旭创",
+  "subtitle": "芯片链净流出超178亿",
+  "kicker": "逍遥雷达 · 12.07 复盘",
+  "bullets": [
+    "中际旭创",
+    "单日流出21.3亿",
+    "直接砸穿双创指数",
+    "芯片出超178亿",
+    "单日出21.3亿",
+    "砸穿双创指数"
+  ],
+  "metricValue": "178亿",
+  "metricLabel": "芯片产业链全",
+  "mediaUrls": [
+    "_episode_media/1207/img_fe26bf4f.png",
+    "_episode_media/1207/img_2542aef5.jpg"
+  ],
+  "videoUrl": "",
+  "clipIndex": 10,
+  "brand": {
+    "profile": "stock",
+    "name": "逍遥雷达",
+    "short": "逍遥雷达",
+    "decor": [
+      "自选股",
+      "龙虎榜",
+      "资金流",
+      "板块轮动",
+      "复盘笔记",
+      "盘口异动",
+      "分时承接",
+      "量能",
+      "情绪周期",
+      "主线",
+      "北向",
+      "风控"
+    ],
+    "decorLong": [
+      "主力资金净流向跟踪",
+      "板块轮动强度观察",
+      "情绪周期温度计",
+      "尾盘异动扫描",
+      "连板梯队晋级率",
+      "量价共振信号",
+      "龙头分歧承接观察",
+      "风控纪律清单"
+    ],
+    "pitch": {
+      "motto": "量化织网收散户，逍遥雷达指明路",
+      "taglines": [
+        "逍遥雷达 · 每日复盘",
+        "数据说话，纪律先行",
+        "多因子雷达 · 看清盘面底牌",
+        "复盘不追高，计划再出手"
+      ],
+      "features": [
+        "资金流向",
+        "情绪周期",
+        "板块轮动",
+        "龙头梯队",
+        "量能结构",
+        "风控纪律"
+      ],
+      "works": "逍遥雷达多因子复盘 · 仅为个人逻辑分享"
+    }
+  },
+  "profile": "stock",
+  "tier": "S",
+  "heroIndex": 0,
+  "heroUrl": "_episode_media/1207/img_fe26bf4f.png",
+  "heroTitle": "中际旭创",
+  "heroLabel": "算力领跌",
+  "bayStartFrame": 54,
+  "beats": [
+    {
+      "f": 70,
+      "text": "芯片出超178亿",
+      "kind": "metric"
+    },
+    {
+      "f": 92,
+      "text": "单日出21.3亿",
+      "kind": "metric"
+    },
+    {
+      "f": 156,
+      "text": "砸穿双创指数",
+      "kind": "keyword"
+    }
+  ],
+  "readingBayVariant": "split-panel",
+  "heroMarks": [
+    {
+      "f": 81,
+      "box": [
+        0.588,
+        0.155,
+        0.162,
+        0.113
+      ],
+      "style": "box",
+      "kind": "stack",
+      "cue": "中际旭创",
+      "cueF": 85
+    },
+    {
+      "f": 104,
+      "box": [
+        0.359,
+        0.783,
+        0.117,
+        0.176
+      ],
+      "style": "magnify",
+      "kind": "stack",
+      "cue": "单日流出21.3亿",
+      "cueF": 108
+    }
+  ],
+  "heroSize": [
+    1113,
+    626
+  ],
+  "heroKeep": [
+    [
+      0.55,
+      0.145,
+      0.22,
+      0.065
+    ]
+  ],
+  "motion": {
+    "livingStill": {
+      "enabled": true,
+      "pushTo": 1.035,
+      "perspective": 1400,
+      "rotY": [
+        -1.8,
+        1.8
+      ],
+      "rotX": [
+        0.8,
+        -0.5
+      ],
+      "fullDriftFrames": 150,
+      "sheenStrength": 0.14,
+      "sheenFrames": 54,
+      "sheenEvery": 180,
+      "sheenMax": 2,
+      "travel": 14,
+      "pattern": "tilt",
+      "dir": -1
+    },
+    "bridge": {
+      "enabled": true,
+      "frames": 6,
+      "scale": 1.03,
+      "shift": 6,
+      "blur": 2.5,
+      "entryStyle": "push",
+      "handoff": true,
+      "in": true,
+      "out": true,
+      "inStyle": "push",
+      "inDir": -1,
+      "outStyle": "rise",
+      "outDir": 1,
+      "cardExit": 12
+    }
+  }
+}

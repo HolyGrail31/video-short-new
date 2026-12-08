@@ -270,6 +270,125 @@ def find_beat_frame(token: str, clip: Dict[str, Any], subs: List[Dict[str, Any]]
     return None
 
 
+# ───────────────────────── V10 图内句级标注（S 级单主图 ReadingBay） ─────────────────────────
+# 叙事稿 units[].marks → props.heroMarks / heroSize / heroKeep。只有声明了 marks 的段才写这些字段，
+# 其余段 props 一个字节都不变（不触发 build_capcut_draft 的渲染缓存失效）。validate_plan.mjs 用同一套
+# 逐字时间轴与几何算法独立复算，两边改动必须同步。
+MARK_STYLES = ("spot", "box", "underline", "magnify")
+MARK_KINDS = ("point", "stack")
+BAY_BACKDROP_DEFAULT = {"blur": 16.0, "dim_dark": 0.5, "dim_light": 0.74, "saturate": 0.8, "scale": 1.06, "vignette": 0.62}
+_BAY_BACKDROP_CAMEL = {"blur": "blur", "dim_dark": "dimDark", "dim_light": "dimLight", "saturate": "saturate", "scale": "scale", "vignette": "vignette"}
+MAGNIFY_DEFAULT = {"width": 520.0, "max_h": 340.0, "max_upscale": 2.2}
+
+
+def cue_char_frame(token: str, clip: Dict[str, Any], subs: List[Dict[str, Any]], fps: int) -> Optional[int]:
+    """cue 在本段字幕中的逐字时刻：本段所有字幕按字数线性插值拼成一条逐字时间轴（可跨行匹配），
+    返回相对本段起点的原始帧（未减 lead）。找不到原文时退回数字串匹配；仍找不到返回 None。"""
+    st, ed = float(clip["start_sec"]), float(clip["end_sec"])
+    tok = _clean(token)
+    if not tok:
+        return None
+    chars: List[str] = []
+    times: List[float] = []
+    for s in subs:
+        s0, s1 = float(s.get("start", 0)), float(s.get("end", 0))
+        if s1 <= st or s0 >= ed:
+            continue
+        txt = _clean(s.get("text", ""))
+        n = max(1, len(txt))
+        for k, ch in enumerate(txt):
+            chars.append(ch)
+            times.append(s0 + (s1 - s0) * k / n)
+    text = "".join(chars)
+    at = text.find(tok)
+    if at < 0:
+        dg = _clean("".join(re.findall(r"\d+(?:\.\d+)?", token)))
+        at = text.find(dg) if len(dg) >= 2 else -1
+    if at < 0:
+        return None
+    return max(0, int(round((max(times[at], st) - st) * fps)))
+
+
+def image_size(p: Path) -> Optional[List[int]]:
+    """PIL 预读原图像素尺寸（只读文件头，不解码像素）"""
+    try:
+        from PIL import Image  # 延迟导入：没有声明 marks 的期数完全不依赖 PIL
+        with Image.open(p) as im:
+            w, h = im.size
+        return [int(w), int(h)] if w > 0 and h > 0 else None
+    except Exception:
+        return None
+
+
+def _nbox(v: Any) -> Optional[List[float]]:
+    if not isinstance(v, (list, tuple)) or len(v) != 4:
+        return None
+    try:
+        x, y, w, h = (float(t) for t in v)
+    except (TypeError, ValueError):
+        return None
+    if x < 0 or y < 0 or w <= 0.004 or h <= 0.004 or x + w > 1.0001 or y + h > 1.0001:
+        return None
+    return [round(x, 4), round(y, 4), round(w, 4), round(h, 4)]
+
+
+def build_hero_marks(u: Dict[str, Any], c: Dict[str, Any], subs: List[Dict[str, Any]], fps: int, bay: int, tf: int,
+                     hero: str, episode_dir: Path, mcfg: Dict[str, Any], log: List[str]) -> Dict[str, Any]:
+    decl = u.get("marks") or []
+    cid = c.get("clip_id")
+    if not decl or not hero or not mcfg.get("enabled", True):
+        return {}
+    size = image_size(episode_dir / hero)
+    if not size:
+        log.append(f"WARN {cid}: 图内标注需要 PIL 预读主图尺寸，读取失败（{hero}），本段不挂标注")
+        return {}
+    lead_m = int(mcfg.get("lead_frames", 4))
+    gap = int(mcfg.get("min_gap_frames", 8))
+    lo, hi = int(bay) + 16, tf - 12
+    marks: List[Dict[str, Any]] = []
+    lastf = -10 ** 6
+    for k, m in enumerate(decl[: int(mcfg.get("max_marks", 6))]):
+        if not isinstance(m, dict):
+            continue
+        box = _nbox(m.get("box"))
+        style = str(m.get("style") or "box")
+        kind = str(m.get("kind") or "point")
+        if box is None or style not in MARK_STYLES:
+            log.append(f"WARN {cid}: 第 {k + 1} 条标注 box/style 非法（box={m.get('box')} style={style}），已忽略")
+            continue
+        if kind not in MARK_KINDS:
+            log.append(f"WARN {cid}: 第 {k + 1} 条标注 kind={kind} 本轮只支持 point/stack，按 point 处理")
+            kind = "point"
+        cue = str(m.get("cue") or "")
+        cf = cue_char_frame(cue, c, subs, fps) if cue else None
+        if cf is None:
+            log.append(f"WARN {cid}: 标注 cue「{cue}」在本段字幕里找不到，按顺位兜底排帧")
+        f = (cf - lead_m) if cf is not None else lo + k * 24
+        f = min(max(lo, f, lastf + gap), hi)
+        if f <= lastf:
+            log.append(f"WARN {cid}: 标注 cue「{cue}」已无可用窗口，已忽略")
+            continue
+        marks.append({"f": int(f), "box": box, "style": style, "kind": kind, "cue": cue, "cueF": cf})
+        lastf = f
+    if not marks:
+        return {}
+    keep: List[List[float]] = []
+    hero_name = Path(hero).name
+    for tpl in mcfg.get("keep_templates") or []:
+        if isinstance(tpl, dict) and any(kw and kw in hero_name for kw in tpl.get("match") or []):
+            keep += [b for b in (_nbox(x) for x in tpl.get("boxes") or []) if b]
+    keep += [b for b in (_nbox(x) for x in u.get("keep") or []) if b]
+    out: Dict[str, Any] = {"heroMarks": marks, "heroSize": size}
+    if keep:
+        out["heroKeep"] = keep
+    mag = {**MAGNIFY_DEFAULT, **{k: float(v) for k, v in (mcfg.get("magnify") or {}).items() if k in MAGNIFY_DEFAULT}}
+    if mag != MAGNIFY_DEFAULT:
+        out["heroMagnify"] = {"width": mag["width"], "maxH": mag["max_h"], "maxUpscale": mag["max_upscale"]}
+    n_mag = sum(1 for m in marks if m["style"] == "magnify")
+    log.append(f"{cid}: 图内标注 {len(marks)} 条（放大镜 {n_mag}）· 主图 {size[0]}×{size[1]} · 保护区 {len(keep)}")
+    return out
+
+
 # ───────────────────────── narrative 映射 ─────────────────────────
 
 def map_narrative(narrative: Dict[str, Any], clips: List[Dict[str, Any]], segs: List[Dict[str, Any]]) -> Dict[int, Dict[str, Any]]:
@@ -778,6 +897,7 @@ def pick_alternative(
 
 def run_semantic_pass(
     episode_dir: Path, profile: Optional[str] = None, dry_run: bool = False, verbose: bool = True,
+    out_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     episode_dir = Path(episode_dir).resolve()
     plan_path = episode_dir / "episode_plan.json"
@@ -1227,6 +1347,17 @@ def run_semantic_pass(
     rb_enabled = bool(rb_cfg.get("enabled"))
     rb_last_used: Dict[str, int] = {v: -(10 ** 9) for v in rb_order}
     counters["reading_bay_variant"] = {}
+    # V10：图内句级标注 + 阅读舱背景参数（semantic_tiers.json → hero_marks / reading_bay_backdrop）
+    hm_cfg: Dict[str, Any] = rules.get("hero_marks") or {}
+    bd_cfg: Dict[str, Any] = rules.get("reading_bay_backdrop") or {}
+    bay_backdrop: Dict[str, float] = {}
+    for bk, bdef in BAY_BACKDROP_DEFAULT.items():
+        try:
+            bv = float(bd_cfg.get(bk, bdef))
+        except (TypeError, ValueError):
+            bv = bdef
+        if abs(bv - bdef) > 1e-9:
+            bay_backdrop[_BAY_BACKDROP_CAMEL[bk]] = bv
     # V9.1 PresenterLayer：中段 hero 频次保险——首尾段 hero 不受影响（规则独立、硬性）；
     # 中间非首尾的 C 级段最多触发 presenter_hero_middle_max 次，且与上一次中段 hero 的间隔
     # 需 >= presenter_hero_middle_cooldown_sec 秒，超出的降级为 split，与全片峰值冲击镜
@@ -1244,7 +1375,8 @@ def run_semantic_pass(
         props["durationInFrames"] = int(c["total_frames"])
         props["nativeFrames"] = int(c["native_frames"])
         props["shotKey"] = k
-        for stale in ("bayStartFrame", "beats", "heroIndex", "heroTitle", "heroLabel", "heroUrl", "rollcall", "motion", "formula", "worldStage", "nextGhost", "cameFromGhost", "ghostCfg", "bayVariant", "readingBayVariant", "flows", "entityChips", "presenter"):
+        for stale in ("bayStartFrame", "beats", "heroIndex", "heroTitle", "heroLabel", "heroUrl", "rollcall", "motion", "formula", "worldStage", "nextGhost", "cameFromGhost", "ghostCfg", "bayVariant", "readingBayVariant", "flows", "entityChips", "presenter",
+                      "heroMarks", "heroSize", "heroKeep", "heroMagnify", "bayBackdrop"):
             # V9：presenter 同样先清空再按本轮 presenter_enabled 重新写入，保证 myvideo.mp4 移除后旧 props 不残留
             props.pop(stale, None)
         tf = int(c["total_frames"])
@@ -1481,6 +1613,14 @@ def run_semantic_pass(
                     rb_last_used[variant_rb] = i
                     props["readingBayVariant"] = variant_rb
                     counters["reading_bay_variant"][variant_rb] = counters["reading_bay_variant"].get(variant_rb, 0) + 1
+                # V10：图内句级标注（只在叙事稿本段声明了 marks 时写入 heroMarks/heroSize/heroKeep）
+                hm = build_hero_marks(u, c, subs, fps, int(bay), tf, hero, episode_dir, hm_cfg, log)
+                if hm:
+                    props.update(hm)
+                    counters["hero_marks"] = counters.get("hero_marks", 0) + 1
+                # V10：阅读舱背景虚化 / 压暗可配；与默认值相同就不下发，props 不变
+                if bay_backdrop:
+                    props["bayBackdrop"] = dict(bay_backdrop)
             read_sec = round((tf - bay) / fps, 2)
             need = max(2.0, (len(htitle) + len(label)) / cps + 0.8)
             if read_sec < need:
@@ -1636,6 +1776,11 @@ def run_semantic_pass(
         "title_max": title_max, "bad_end_chars": bad_end,
         "decor_wallpaper_tiers": wallpaper_tiers, "brand_unsafe_shots": sorted(unsafe),
         "entity_strict_tiers": sorted(strict_tiers), "card_sync_tol_frames": sync_tol,
+        "hero_mark_lead_frames": int(hm_cfg.get("lead_frames", 4)),
+        "hero_mark_sync_tol_frames": int(hm_cfg.get("sync_tol_frames", 6)),
+        "hero_mark_min_gap_frames": int(hm_cfg.get("min_gap_frames", 8)),
+        "hero_magnify": {**MAGNIFY_DEFAULT, **{k: float(v) for k, v in (hm_cfg.get("magnify") or {}).items() if k in MAGNIFY_DEFAULT}},
+        "hero_magnify_min_gain": float(hm_cfg.get("magnify_min_gain", 1.25)),
     }
     if coverage:
         plan["selection_coverage"] = coverage
@@ -1691,7 +1836,10 @@ def run_semantic_pass(
         ]
     )
 
-    if not dry_run:
+    if out_path is not None:
+        # V10 预览输出：只写到 --out 指定文件，episode_plan.json / 备份 / 报告一律不动
+        Path(out_path).write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
+    elif not dry_run:
         if fresh or not backup.is_file():
             backup.write_text(raw_text, encoding="utf-8")
         plan_path.write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -1713,8 +1861,10 @@ def main() -> None:
     ap.add_argument("--episode", required=True, help="当期目录，如 work/1125_复盘")
     ap.add_argument("--profile", default=None, help="stock / customs / quant（默认自动识别）")
     ap.add_argument("--dry-run", action="store_true", help="只打印报告，不写文件")
+    ap.add_argument("--out", default=None, help="V10 预览：把处理结果写到这个文件（不改 episode_plan.json / 备份 / 报告），可再交给 validate_plan.mjs 校验")
     a = ap.parse_args()
-    plan = run_semantic_pass(Path(a.episode), profile=a.profile, dry_run=a.dry_run)
+    out = Path(a.out) if a.out else None
+    plan = run_semantic_pass(Path(a.episode), profile=a.profile, dry_run=a.dry_run or out is not None, out_path=out)
     if a.dry_run:
         print(plan.get("_report") or "")
 

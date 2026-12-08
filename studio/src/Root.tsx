@@ -4,6 +4,8 @@ import { ParameterizedStage, ShotcraftClipProps } from './components/Parameteriz
 import { SHOT_REGISTRY } from './shots/registry';
 import { ShotHoldShell } from './components/ShotHoldShell';
 import { setBrandRuntime } from './_fixtures/Brand';
+import { V2Episode } from './v2/Episode';
+import V2_SPEC from './v2/v2_spec.json';
 
 export const RemotionRoot: React.FC = () => {
   const defaultProps: ShotcraftClipProps = {
@@ -45,6 +47,22 @@ export const RemotionRoot: React.FC = () => {
             width: 1920,
             height: 1080,
           };
+        }}
+      />
+
+      {/* V2 叙事世界引擎：一期一个 Composition，画幅 / 时长全部由 v2_plan.json 决定（pipeline/v2_compile.py 生成） */}
+      <Composition
+        id="V2Episode"
+        component={V2Episode as React.FC<any>}
+        durationInFrames={150}
+        fps={30}
+        width={1920}
+        height={1080}
+        defaultProps={{ engine: 'v2', episode: '', aspect: '16:9', world: 'crimson', fps: 30, durationInFrames: 150, stations: [], impacts: [] }}
+        calculateMetadata={({ props }) => {
+          const p = props as any;
+          const a = (V2_SPEC.aspects as any)[p.aspect] || V2_SPEC.aspects['16:9'];
+          return { durationInFrames: Math.max(30, Number(p.durationInFrames) || 150), fps: 30, width: a.w, height: a.h };
         }}
       />
 
