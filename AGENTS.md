@@ -137,7 +137,8 @@
 
 - **一期一世界**：每个口播段 = 调查板上一个站点，摄影机在同一空间移动；每 4~6 站纵向翻页（甩镜 + 纸边扫过），没有灯箱、没有硬切黑屏。
 - **智能体只写 `narrative.json`**（V2 字段见 `prompts/narrative_spec.md` 末节）；不写 TSX、不写节拍表、不读 `episode_plan.json`。
-- **四维解耦**：题材（narrative 内容）× 世界（9 套：8 套 Look + crimson）× 画幅（16:9 / 9:16 / 3:4）× 8 个原语（evidence / notes / contrast / bars / verdict / chapter / checklist / mood）。
+- **四维解耦**：题材（narrative 内容）× 世界（9 套：8 套 Look + crimson）× 画幅（16:9 / 9:16 / 3:4）× 10 个原语（evidence / notes / contrast / bars / verdict / chapter / checklist / mood / flow / burst；evidence 入场 oblique / flip / drop 轮换，高潮 burst / flow 单期各 ≤2 次且间隔 ≥25s）。
+- **日常 Prompt**：`prompts/produce_episode_v2.md`。
 - **唯一常量源**：`studio/src/v2/v2_spec.json`（画幅安全区、竖屏右侧交互区、字号阶梯、运镜、门禁阈值），前端与编译器同读。
 - **代码**：`studio/src/v2/`（`Episode.tsx` 合成 `V2Episode`、`Prims.tsx` 原语、`Lens.ts` 自研证物透镜着色器、`theme.ts`、`world.ts`）、`pipeline/v2_compile.py`（编译 + 门禁）、`pipeline/v2_render.py`（分块渲染 + 闭合校验 + 证物黑屏抽检）。
 - **验收门禁**：`python pipeline/v2_compile.py --episode work/<期号> --strict`（0 ERROR）→ `python pipeline/v2_render.py --plan work/<期号>/v2_plan.json --plan-only`（分块闭合 PASS）→ `cd studio && npx tsc --noEmit`。

@@ -903,7 +903,7 @@ def assemble_capcut_draft(
             bgm_cursor_us += seg_us
 
     # 原生单行字幕轨（直接吃 .srt 切分结果，零漂移）
-    theme_name = str(plan.get("theme", "warm_paper")).lower()
+    theme_name = str(plan.get("world") or plan.get("theme") or "warm_paper").lower()  # V2 plan 用 world 键
     is_light_theme = theme_name in {"warm_paper", "paper", "porcelain", "editorial_gray", "modern_light", "sand"}
     base_text_color = (0.094, 0.094, 0.106) if is_light_theme else (1.0, 1.0, 1.0)
     border_color = (1.0, 1.0, 1.0) if is_light_theme else (0.0, 0.0, 0.0)

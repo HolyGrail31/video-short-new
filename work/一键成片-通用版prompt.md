@@ -13,6 +13,38 @@
 
 
 
+新世界一键成片prompt
+
+请按 AGENTS.md 第五节与 prompts/narrative_spec.md 的 V2 规范，为 work/1208_复盘 生成 V2 一期一世界成片与剪映草稿：
+- 题材：A股复盘（或：量化教学 / 外贸出口）
+- 世界主题：crimson（可选：crimson / sand / lime / midnight / aurora / ember / graphite / paper / porcelain）
+- 画幅比例：9:16（可选：9:16 / 16:9 / 3:4）
+要求：
+1. 先跑 prepare_episode，再写 narrative.json（重点 S/A 段明确指定 prim 原语和 items；证物图逐张看图写精准 marks，不标图内不存在的数字；白底商品图不要进 mood）；
+2. 跑 python pipeline/v2_compile.py --episode work/1208_复盘 --strict 直到 0 ERROR；
+3. 跑 python pipeline/build_capcut_draft.py --episode work/1208_复盘 --engine v2 出剪映草稿，汇报门禁结果、分块闭合、黑屏检测与需肉眼核对的风险点。
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 ## 复制以下 Prompt 发给成片智能体
 
 ```text

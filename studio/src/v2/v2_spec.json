@@ -35,7 +35,9 @@
   "page": { "min": 4 },
   "mount": { "pre": 40, "post": 30 },
   "maxCanvas": 6,
-  "evidence": { "sheetPad": 14, "enter": 14, "fullViewMin": 20, "pushZoom": 2.2, "pushK": 0.3, "pushIn": 16, "releaseBefore": 28, "releaseDur": 20 },
+  "evidence": { "sheetPad": 14, "enter": 14, "enterBy": { "drop": 14, "flip": 28, "oblique": 32 }, "fullViewMin": 20, "pushZoom": 2.2, "pushK": 0.3, "pushIn": 16, "releaseBefore": 28, "releaseDur": 20 },
+  "burst": { "boomDelay": 4, "minScatter": 36, "gatherDur": 18 },
+  "climax": { "prims": ["burst", "flow"], "maxPer": 2, "minGapSec": 25 },
   "sfx": { "cooldown": 30 },
   "monotony": { "maxRun": 2, "maxShare": 0.35, "minDistinct": 5, "minDistinctAfterSec": 60 }
 }

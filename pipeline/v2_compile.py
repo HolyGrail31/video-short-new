@@ -12,6 +12,7 @@
 用法：python pipeline/v2_compile.py --episode work/1208_复盘 [--aspect 9:16] [--world sand] [--out x.json] [--strict] [--no-stage]
 """
 import argparse
+import difflib
 import hashlib
 import json
 import math
@@ -29,10 +30,12 @@ FPS = int(SPEC["fps"])
 PAD = SPEC["pad"]
 LEAD = 4
 WORLDS = ["crimson", "midnight", "aurora", "ember", "graphite", "lime", "paper", "porcelain", "sand"]
-PRIMS = ["evidence", "notes", "contrast", "bars", "verdict", "chapter", "checklist", "mood"]
+PRIMS = ["evidence", "notes", "contrast", "bars", "verdict", "chapter", "checklist", "mood", "flow", "burst"]
+EV_VARIANTS = ["oblique", "flip", "drop"]  # 证物入场轮换（与是否推镜 / 荧光笔无关，相邻证物站点不重样）
 NUM = re.compile(r"\d+(?:\.\d+)?")
 NUMPH = re.compile(r"([+\-−]?\d+(?:\.\d+)?\s*(?:万亿|亿元|亿|万|%|元|倍|股|点|个月|天|板|美元|公斤|kg)?)")
 CONTRAST_W = re.compile(r"表面|却|但是|然而|反而|实际上|真相|背后|暗中")
+CAUSE_W = re.compile(r"导致|因为|所以|于是|从而|进而|结果|叠加|传导|切向|带崩|引发|第一|第二|第三|最后|然后|再看|先看|一步|流程|路径|链条|→")
 COND_W = re.compile(r"若|如果|且|就是|红灯|绿灯|不破|跌破|站上|严禁|紧盯|只盯|回避|防守|才")
 VERDICT_W = re.compile(r"纯属|就是|实锤|说明|本质|核心|结论|排雷|应验|必须|记住")
 GO_W = re.compile(r"(?<!红)绿灯|站上|稳住|晋级|提升|回封|修复")
@@ -82,6 +85,21 @@ def contain_in(r, size, top=False):
     k = min(w / size[0], h / size[1])
     iw, ih = size[0] * k, size[1] * k
     return (x + (w - iw) / 2, y if top else y + (h - ih) / 2, iw, ih)
+
+
+def flow_badge(A):
+    return round(A["type"]["body"] * 1.3)
+
+
+def flow_geom(n, A, cw, ch):
+    """flow 节点：横屏阶梯斜排，竖屏纵排；返回 (节点宽, 每步横移, 起始 y, 行高)"""
+    land = A["w"] > A["h"]
+    nw = cw * (0.56 if land else 1.0 if A["h"] / A["w"] > 1.5 else 0.84)
+    xs = (cw - nw) / (n - 1) if n > 1 else 0
+    y0 = head_h(A) + 16
+    gy = 44 if land else 56
+    rh = min((ch - y0 - (n - 1) * gy) / n, A["type"]["body"] * 2.6)
+    return nw, xs, y0, rh
 
 
 EV_SIDE = 0.25
@@ -189,11 +207,20 @@ class Compiler:
             if "|" not in line:
                 continue
             name, snip = [x.strip() for x in line.split("|", 1)]
-            key = _clean(snip)[:6]
+            key = _clean(snip)
+            if not key:
+                continue
+            # 取与口播片段"最长公共子串"最长的段（旧版只比前 6 字，"政治局会议定…"会错配到前文段 → 张冠李戴）
+            best, best_n = None, 0
             for s in segs:
-                if key and key in _clean(s.get("text", "")):
-                    out.setdefault(s["seg_id"], []).append(name)
-                    break
+                t = _clean(s.get("text", ""))
+                n = difflib.SequenceMatcher(None, key, t, autojunk=False).find_longest_match(0, len(key), 0, len(t)).size
+                if n > best_n:
+                    best, best_n = s, n
+            if best is not None and best_n >= min(6, len(key)):
+                out.setdefault(best["seg_id"], []).append(name)
+            else:
+                self.warns.append(f"alignment: {name} 找不到对应口播段（最长匹配 {best_n} 字），未上屏")
         return out
 
     def image(self, name):
@@ -249,7 +276,17 @@ class Compiler:
         return int(min(f, hi))
 
     # ── 候选原语（数据够才入选），返回 {prim: (data, title, kicker, sub)} ──
-    def candidates(self, seg, u, T):
+    def episode_images(self):
+        """开场蒙太奇用：全片各段已对齐的证物 / 实拍图（按出场顺序去重）"""
+        if not hasattr(self, "_ep_imgs"):
+            names = []
+            for s in self.grid["segments"]:
+                uu = self.units.get(s["seg_id"], {})
+                names += ([uu["hero"]] if uu.get("hero") else []) + self.seg_images.get(s["seg_id"], [])
+            self._ep_imgs = [im for im in (self.image(n) for n in dict.fromkeys(names)) if im]
+        return self._ep_imgs
+
+    def candidates(self, seg, u, T, k=None):
         sid = seg["seg_id"]
         tier = u.get("tier") or "B"
         title = u.get("title") or u.get("short_title") or seg.get("anchor_title") or ""
@@ -302,11 +339,23 @@ class Compiler:
             C["verdict"] = {"items": [{"cue": ln["text"], "text": ln["text"].strip()} for ln in lines[:-1][:3]], "stamp": {"cue": lines[-1]["text"], "text": lines[-1]["text"].strip() if vlen(lines[-1]["text"].strip()) <= 12 else (u.get("label") or title)}}
         if photos or (imgs and tier == "C"):
             C["mood"] = {"img": (photos or imgs)[0]}
+        # flow：口播里有因果 / 步骤词，且 3~5 句可以各自成为一个节点
+        if 3 <= len(lines) <= 5 and CAUSE_W.search(seg.get("text", "")):
+            C["flow"] = {"items": [{"cue": ln["text"], "text": ln["text"].strip()} for ln in lines]}
+        # burst：本段自己 ≥3 张图；或开场 C 级段用全片证物做"预告蒙太奇"（C 级豁免实体严格绑定，聚拢后定格本段自己的图）
+        if len(imgs) >= 3:
+            C["burst"] = {"imgs": imgs[:6], "core": 0}
+        elif k == 0 and tier == "C":
+            pool = [i for i in self.episode_images() if i not in imgs]
+            if imgs and len(pool) >= 2:
+                C["burst"] = {"imgs": [imgs[0]] + pool[:5], "core": 0, "preview": True}
+        if C.get("burst") and lines:
+            C["burst"]["gather_cue"] = (u.get("gather") or lines[-1]["text"])
         C["chapter"] = {}
         # 叙事稿显式字段覆盖自动内容
         if u.get("items"):
             # 形状决定去向：带 value 的给 notes / bars，带 text 的给 checklist / verdict
-            shape = ("notes", "bars") if all(isinstance(x, dict) and x.get("value") for x in u["items"]) else ("checklist", "verdict") if all(isinstance(x, dict) and x.get("text") for x in u["items"]) else ()
+            shape = ("notes", "bars") if all(isinstance(x, dict) and x.get("value") for x in u["items"]) else ("checklist", "verdict", "flow") if all(isinstance(x, dict) and x.get("text") for x in u["items"]) else ()
             if not shape:
                 self.errors.append(f"{sid}: items 每条要么都带 value（notes/bars），要么都带 text（checklist/verdict）")
             for k in shape:
@@ -328,13 +377,15 @@ class Compiler:
             if got:
                 C["evidence"] = {"imgs": got[:2], "marks_decl": u.get("marks") or [], "_explicit": True}
                 C["mood"] = {"img": got[0], "_explicit": True}
+                if len(got) >= 3:
+                    C["burst"] = {"imgs": got[:6], "core": 0, "gather_cue": u.get("gather") or (lines[-1]["text"] if lines else None), "_explicit": True}
         return C, title, kicker, sub, tier
 
     PREF = {
-        "S": ["evidence", "contrast", "verdict", "checklist", "bars", "notes", "chapter", "mood"],
-        "A": ["contrast", "notes", "bars", "verdict", "checklist", "evidence", "mood", "chapter"],
-        "B": ["verdict", "checklist", "mood", "chapter", "notes", "evidence", "bars"],
-        "C": ["contrast", "mood", "chapter", "notes", "evidence"],
+        "S": ["burst", "evidence", "contrast", "flow", "verdict", "checklist", "bars", "notes", "chapter", "mood"],
+        "A": ["contrast", "flow", "notes", "bars", "verdict", "checklist", "evidence", "mood", "chapter"],
+        "B": ["flow", "verdict", "checklist", "mood", "chapter", "notes", "evidence", "bars"],
+        "C": ["burst", "contrast", "mood", "chapter", "notes", "evidence", "flow"],
     }
 
     def compile(self):
@@ -346,7 +397,7 @@ class Compiler:
         for k, seg in enumerate(segs):
             u = self.units.get(seg["seg_id"], {})
             T = SegText(seg, subs)
-            C, title, kicker, sub, tier = self.candidates(seg, u, T)
+            C, title, kicker, sub, tier = self.candidates(seg, u, T, k)
             want = u.get("prim")
             if want and want not in PRIMS:
                 self.errors.append(f"{seg['seg_id']}: prim「{want}」不存在（可用 {PRIMS}）")
@@ -361,11 +412,16 @@ class Compiler:
             p["f1"] = pre[k + 1]["f0"] if k + 1 < len(pre) else total
         # ── 选原语：偏好序 + 防单调（同原语最多连续 maxRun 次、单原语时长占比 ≤ maxShare） ──
         M = SPEC["monotony"]
+        CL = SPEC["climax"]
         used = {}
         chosen = []
+        cl_count, cl_last = {}, -10 ** 9
         for k, p in enumerate(pre):
             d = p["f1"] - p["f0"]
             pick = None
+            for c in [c for c in p["order"] if c in CL["prims"]]:  # 高潮原语：单期 ≤ maxPer 次、任意两次高潮间隔 ≥ minGapSec
+                if not p["explicit"] and (cl_count.get(c, 0) >= CL["maxPer"] or (p["f0"] - cl_last) / FPS < CL["minGapSec"]):
+                    p["order"] = [x for x in p["order"] if x != c]
             if p["explicit"]:
                 pick = p["order"][0]
             else:
@@ -380,7 +436,10 @@ class Compiler:
                     if best is None or score < best[0]:
                         best = (score, c)
                 pick = best[1] if best else None
-            pick = pick or p["order"][0]
+            pick = pick or (p["order"][0] if p["order"] else "chapter")
+            if pick in CL["prims"]:
+                cl_count[pick] = cl_count.get(pick, 0) + 1
+                cl_last = p["f0"]
             chosen.append(pick)
             used[pick] = used.get(pick, 0) + d
             p["prim"] = pick
@@ -408,6 +467,7 @@ class Compiler:
                 p["t0"] = max(pre[k - 1]["f0"] + 8, p["f0"] - cam["lead"])
                 p["t1"] = min(p["t0"] + (cam["pageMove"] if p["pageTurn"] else cam["move"]), p["f1"] - 24)
         # ── 构建站点数据 ──
+        self._ev_hist, self._ev_last = [], {}
         stations = [self.build(k, p) for k, p in enumerate(pre)]
         impacts, sfx = self.events(stations)
         plan = {
@@ -514,6 +574,34 @@ class Compiler:
                 p["texts"].append((txt, T_["body"] * 1.1, CW - lamp - 28, "item", True, ex, None, None))
             if row_h < T_["body"] * 1.4:
                 self.errors.append(f"{sid}: checklist {n} 条在 {self.aspect} 放不下（行高 {row_h:.0f}px）")
+        elif prim == "flow":
+            head()
+            items = data["items"][:5]
+            n = max(1, len(items))
+            nw, xs, y0, rh = flow_geom(n, A, CW, CH)
+            d["items"] = [{"f": fr(it.get("cue") or it["text"], it["text"][:8]), "text": it["text"]} for it in items]
+            p["texts"] += [(it["text"], T_["body"] * 1.1, nw - 2 * 28 - flow_badge(A) - 16, "node", True, ex, None, None) for it in items]
+            if n < 2:
+                self.errors.append(f"{sid}: flow 至少 2 个节点")
+            if rh < T_["body"] * 1.5:
+                self.errors.append(f"{sid}: flow {n} 个节点在 {self.aspect} 放不下（行高 {rh:.0f}px）")
+        elif prim == "burst":
+            head(False)
+            B = SPEC["burst"]
+            d["imgs"] = [{k_: im[k_] for k_ in ("src", "size", "dark")} for im in data["imgs"][:6]]
+            d["core"] = int(data.get("core", 0))
+            if data.get("preview"):
+                d["preview"] = True
+                self.warns.append(f"{sid}: burst 开场预告蒙太奇用了后文 {len(d['imgs']) - 1} 张证物（C 级豁免实体绑定），聚拢定格本段图")
+            boom = ctx["t1"] + B["boomDelay"]
+            g = self.frame_for(ctx, data.get("gather_cue"), p["f1"] - B["gatherDur"] - SPEC["evidence"]["fullViewMin"] - 14, "聚拢", ex) if data.get("gather_cue") else p["f1"] - 60
+            g = max(g, boom + B["minScatter"])
+            g = min(g, p["f1"] - B["gatherDur"] - SPEC["evidence"]["fullViewMin"] - 4)
+            d["boom"], d["gather"] = int(boom), int(g)
+            if g < boom + B["minScatter"]:
+                self.errors.append(f"{sid}: burst 段太短（散开 {g - boom}f < {B['minScatter']}f 或聚拢后全貌不足 {SPEC['evidence']['fullViewMin']}f）")
+            if len(d["imgs"]) < 3:
+                self.errors.append(f"{sid}: burst 至少 3 张图")
         elif prim == "mood":
             d["img"] = {k_: data["img"][k_] for k_ in ("src", "size", "dark")}
             p["texts"] += [(p["title"], T_["h2"], CWf, "title", True, True, None, None), (p["sub"], T_["body"], CWf, "sub", True, True, None, None)]
@@ -550,18 +638,23 @@ class Compiler:
                                    (it.get("label") or "", T_["body"], CW * 0.55, "label", True, False, None, None)]
                 if not d["notes"]:
                     d.pop("notes")
+            ev_list = self._ev_hist
+            want_v = p["u"].get("variant")
+            if want_v and want_v not in EV_VARIANTS:
+                self.errors.append(f"{sid}: evidence variant「{want_v}」不存在（{EV_VARIANTS}）")
+                want_v = None
+            d["variant"] = want_v or min(EV_VARIANTS, key=lambda v: (v == (ev_list[-1] if ev_list else None), self._ev_last.get(v, -1), EV_VARIANTS.index(v)))
+            self._ev_last[d["variant"]] = len(ev_list)
+            ev_list.append(d["variant"])
             if marks:
                 d["marks"] = marks[:4]
-                landed = ctx["t1"] - 10 + E["enter"]
+                landed = ctx["t1"] - 10 + E["enterBy"][d["variant"]]
                 at = max(marks[0]["f"], landed + E["fullViewMin"])
                 rel = p["f1"] - E["releaseBefore"]
                 if rel - at >= 24:
                     d["push"] = {"at": at, "release": rel}
                 else:
                     self.warns.append(f"{sid}: 证物段太短，只划荧光笔不推镜（{rel - at}f < 24f）")
-                d["variant"] = "lens"
-            else:
-                d["variant"] = "tilt" if k % 2 else "drop"
         return st
 
     def events(self, stations):
@@ -587,6 +680,9 @@ class Compiler:
                 cand.append((d["push"]["at"], "glide", 0.22, 2))
             for m in d.get("marks") or []:
                 cand.append((m["f"], "tick", 0.26, 1))
+            if s["prim"] == "burst":
+                cand += [(d["boom"], "pop", 0.38, 4), (d["gather"], "swoosh", 0.3, 3), (d["gather"] + SPEC["burst"]["gatherDur"], "pop", 0.34, 3)]
+                impacts += [d["boom"], d["gather"] + SPEC["burst"]["gatherDur"]]
         cd = SPEC["sfx"]["cooldown"]
         acc = []
         for f, n, v, pr in sorted(cand, key=lambda x: (-x[3], x[0])):
@@ -633,7 +729,7 @@ class Compiler:
                 self.errors.append(f"{s['id']}: 过场 {low} 帧字号低于 {mf}px（上限 {cam['maxLowFontFrames']}）")
         # 4 WebGL 画布并发
         mt = SPEC["mount"]
-        lens = [(s["f0"] - mt["pre"], s["f1"] + mt["post"]) for s in st if s["d"].get("variant") == "lens"]
+        lens = [(s["f0"] - mt["pre"], s["f1"] + mt["post"]) for s in st if s["prim"] == "evidence" and s["d"].get("marks")]
         peak = 0
         for a, _ in lens:
             peak = max(peak, sum(1 for x, y in lens if x <= a <= y))
@@ -667,7 +763,7 @@ class Compiler:
                     if Z and overlap(sr, zr) > 0:
                         self.errors.append(f"{s['id']}: 证物{kind} {b} 落入 {self.aspect} 右侧交互区")
             if d.get("push"):
-                landed = s["t1"] - 10 + E["enter"]
+                landed = s["t1"] - 10 + E["enterBy"][d.get("variant", "drop")]
                 if d["push"]["at"] - landed < E["fullViewMin"]:
                     self.errors.append(f"{s['id']}: 推镜前全貌只有 {d['push']['at'] - landed}f（红线 4 要求 ≥{E['fullViewMin']}f）")
         # 6 防单调
@@ -686,6 +782,30 @@ class Compiler:
                 self.errors.append(f"原语 {k} 占全片 {v:.0%} > {M['maxShare']:.0%}")
         if total / FPS >= M["minDistinctAfterSec"] and len(share) < M["minDistinct"]:
             self.errors.append(f"全片只用了 {len(share)} 种原语（≥{M['minDistinct']}）")
+        # 7 高潮限频：单原语 ≤ maxPer 次；任意两次高潮（burst / flow 合并计）间隔 ≥ minGapSec
+        CL = SPEC["climax"]
+        cl = [s for s in st if s["prim"] in CL["prims"]]
+        for c_ in CL["prims"]:
+            n_ = sum(1 for s in cl if s["prim"] == c_)
+            if n_ > CL["maxPer"]:
+                self.errors.append(f"高潮原语 {c_} 用了 {n_} 次 > {CL['maxPer']}")
+        for a_, b_ in zip(cl, cl[1:]):
+            gap = (b_["f0"] - a_["f0"]) / FPS
+            if gap < CL["minGapSec"]:
+                self.errors.append(f"{b_['id']}: 高潮 {b_['prim']} 距上一次高潮 {a_['id']} 仅 {gap:.1f}s < {CL['minGapSec']}s")
+        self.climax = [(s["id"], s["prim"], round(s["f0"] / FPS, 1)) for s in cl]
+        # 8 证物入场相邻不重样
+        ev = [s for s in st if s["prim"] == "evidence"]
+        for a_, b_ in zip(ev, ev[1:]):
+            if a_["d"].get("variant") == b_["d"].get("variant"):
+                self.errors.append(f"{b_['id']}: 证物入场 {b_['d'].get('variant')} 与上一个证物站 {a_['id']} 相同")
+        self.ev_variants = [(s["id"], s["d"].get("variant")) for s in ev]
+        # 9 burst：聚拢后核心图完整全貌 ≥ fullViewMin（红线 4）
+        for s in st:
+            if s["prim"] == "burst":
+                full = s["f1"] - (s["d"]["gather"] + SPEC["burst"]["gatherDur"])
+                if full < SPEC["evidence"]["fullViewMin"]:
+                    self.errors.append(f"{s['id']}: burst 聚拢后核心图全貌只有 {full}f < {SPEC['evidence']['fullViewMin']}f")
 
     def check_numbers(self, sid, slot, txt, T, explicit, src, expr):
         nums = T.nums
@@ -717,13 +837,15 @@ class Compiler:
         for p, s in zip(pre, plan["stations"]):
             d = s["d"]
             n = len(d.get("items") or d.get("rows") or []) or (len(d.get("imgs") or []) if s["prim"] == "evidence" else "")
-            extra = f"{d.get('variant', '')} marks {len(d.get('marks') or [])}" if s["prim"] == "evidence" else str(n)
+            extra = (f"{d.get('variant', '')}{'+透镜' if d.get('marks') else ''} marks {len(d.get('marks') or [])}" if s["prim"] == "evidence"
+                     else f"{len(d.get('imgs') or [])} 图{' 预告' if d.get('preview') else ''} 聚拢@{d.get('gather', 0) / FPS:.1f}s" if s["prim"] == "burst" else str(n))
             rows.append(f"| {s['id']} | {s['seg']} | {s['f0'] / FPS:.1f}–{s['f1'] / FPS:.1f}s | {s['prim']} | {'声明' if p['explicit'] else '推断'} | {s['page'] + 1}{'↻' if s['pageTurn'] else ''} | {s['title']} | {extra} |")
         md = [
             f"# V2 编译报告 · `{self.ep.name}` · {self.aspect} · {self.world}",
             "",
             f"- 站点 {len(plan['stations'])} · 页 {plan['stations'][-1]['page'] + 1} · 总长 {plan['durationInFrames']}f ({plan['durationInFrames'] / FPS:.1f}s)",
             f"- 原语时长占比：{', '.join(f'{k} {v:.0%}' for k, v in sorted(self.share.items(), key=lambda x: -x[1]))}",
+            f"- 高潮原语：{', '.join(f'{a} {b}@{c}s' for a, b, c in self.climax) or '无'} · 证物入场轮换：{' → '.join(v for _, v in self.ev_variants) or '无'}",
             f"- WebGL 画布同帧峰值 {self.canvas_peak}/{SPEC['maxCanvas']} · 句级音效 {len(plan['sfx'])} 个（冷却 {SPEC['sfx']['cooldown']}f）· 冲击帧 {len(plan['impacts'])}",
             f"- 门禁：**{len(self.errors)} ERROR · {len(self.warns)} WARN**",
             "",
