@@ -39,5 +39,10 @@
   "burst": { "boomDelay": 4, "minScatter": 36, "gatherDur": 18 },
   "climax": { "prims": ["burst", "flow"], "maxPer": 2, "minGapSec": 25 },
   "sfx": { "cooldown": 30 },
+  "frame": { "_doc": "P1 镜头自动取景：到站把 L1 主体包围盒推到安全区（≤zMax，竖屏只做纵向取景保交互区）；口播每个条目 / 每句字幕一次重瞄（beat）", "zMax": 1.5, "margin": 24, "headroom": 1.05, "beatZoom": 0.012, "beatShift": 0.14, "beatAlt": [0.03, 0.025], "beatGapSec": 1.8, "beatMinSep": 12, "beatIn": 4, "beatDur": 18 },
+  "exhibit": { "_doc": "P1 素材预算：纯文字站点挂一张口播点名的证物（横屏右 50% / 竖屏上 36%），整图 contain 零裁切", "land": 0.5, "port": 0.36, "gap": 44, "minLcs": 4, "minSnip": 6, "cooldown": 4, "tilt": [-24, -6, -2.5], "enter": 26, "bump": 0.022 },
+  "mood": { "_doc": "P1：文件名含 实景/实拍 且不含信息图关键词、铺满放大 ≤ maxUpscale 才全屏出血；否则图框 = 原图比例", "bleedMargin": 150, "maxUpscale": 2.0, "softUpscale": 1.6, "push": 0.04 },
+  "backdrop": { "_doc": "P1 L0 视差素材墙：深色 亮度 12~16% + 4~6px 模糊；浅色 6~10% 水印", "parallax": 0.82, "tile": [560, 360], "gap": [52, 52], "minPool": 4, "dark": { "brightness": 0.14, "blur": 5, "saturate": 0.8 }, "light": { "opacity": 0.07, "blur": 4, "grayscale": 0.5 } },
+  "frameGate": { "_doc": "P0 画面饱满度 / 动态密度门禁（pipeline/v2_frame_gate.py）；阈值按 1207 / 1208 / 猫学长三方实测标定", "sampleSec": 0.5, "coverMin": 0.35, "coverGrid": 80, "fillMin": 0.40, "fillMaxShare": 0.05, "textOnlyMaxShare": 0.20, "waitMaxShare": 0.10, "objMinW": 0.35, "beatMaxGapSec": 2.0, "beatMinPx": 6, "beatMinZoom": 0.008, "stillMaxSec": 2.5, "stillDiff": 3.0, "edgeMin": 0.10, "assetMin": 0.95 },
   "monotony": { "maxRun": 2, "maxShare": 0.35, "minDistinct": 5, "minDistinctAfterSec": 60 }
 }

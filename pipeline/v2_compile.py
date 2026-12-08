@@ -41,6 +41,11 @@ VERDICT_W = re.compile(r"纯属|就是|实锤|说明|本质|核心|结论|排雷
 GO_W = re.compile(r"(?<!红)绿灯|站上|稳住|晋级|提升|回封|修复")
 STOP_W = re.compile(r"红灯|严禁|跌破|回避|防守|砸破|核按钮|接飞刀|减持")
 PHOTO_W = re.compile(r"实景|实拍|人像|产品图|夜景|\.jpe?g$", re.I)
+# P1：纯文字原语（可挂证物）/ mood 全屏出血白名单 + 信息图黑名单（命中黑名单一律退回"图框 = 原图比例"，守红线 4）
+TEXT_PRIMS = ("chapter", "notes", "checklist", "verdict", "contrast", "bars", "flow")
+BLEED_OK = re.compile(r"实景|实拍")
+INFO_W = re.compile(r"卡|K线|对比|公式|榜|截图|东财|图表|表格|策略|INDEX|STOCK", re.I)
+IMG_EXT = (".png", ".jpg", ".jpeg", ".webp")
 
 
 def jround(x):  # 与 JS Math.round 一致（Python round 是银行家舍入）
@@ -56,8 +61,17 @@ def fit_font(t, base, box_w):
     return min(base, box_w / max(1.0, vlen(t) * 1.02))
 
 
-def content_box(A, reserve):
-    return (A["safe"]["w"] - 2 * PAD - (A["rightReserve"] if reserve else 0), A["safe"]["h"] - 2 * PAD)
+def content_box(A, reserve, ex=False):
+    """站点内容盒；ex=True（挂了证物）时文字区让出横屏右侧 / 竖屏上方（与 Prims.tsx contentBox 同一公式）"""
+    w = A["safe"]["w"] - 2 * PAD - (A["rightReserve"] if reserve else 0)
+    h = A["safe"]["h"] - 2 * PAD
+    if ex:
+        X = SPEC["exhibit"]
+        if A["w"] > A["h"]:
+            w = w * (1 - X["land"]) - X["gap"]
+        else:
+            h = h * (1 - X["port"]) - X["gap"]
+    return (w, h)
 
 
 def head_h(A):
@@ -121,6 +135,284 @@ def overlap(a, b):
     w = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
     h = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
     return w * h if w > 0 and h > 0 else 0.0
+
+
+# ───────────── P1：L1 主体几何（镜头自动取景 + G-FILL 门禁共用；与 Prims.tsx 各原语排版一一对应） ─────────────
+def settle_y(A, h, used):
+    return max(0.0, (h - used) * (0.38 if A["h"] > A["w"] else 0.3))
+
+
+def text_w(t, font):
+    return font * vlen(t)
+
+
+def head_w(A, title, w):
+    tf = fit_font(title or "", A["type"]["h2"], w)
+    return max(text_w(title or "", tf), min(w * 0.42, 360))
+
+
+def exhibit_rect(A, size=None):
+    """证物挂件区（站点内容坐标）；给 size 时返回实际纸张矩形（contain 后 + sheetPad）"""
+    W, H = content_box(A, True)
+    X = SPEC["exhibit"]
+    r = (W * (1 - X["land"]), 0.0, W * X["land"], H) if A["w"] > A["h"] else (0.0, 0.0, W, H * X["port"])
+    if not size:
+        return r
+    sp = SPEC["evidence"]["sheetPad"]
+    x, y, w, h = contain_in((r[0] + sp, r[1] + sp, r[2] - 2 * sp, r[3] - 2 * sp), size)
+    return (x - sp, y - sp, w + 2 * sp, h + 2 * sp)
+
+
+def exhibit_dy(A):
+    """竖屏挂件时文字区整体下移量"""
+    if A["w"] > A["h"]:
+        return 0.0
+    return content_box(A, True)[1] * SPEC["exhibit"]["port"] + SPEC["exhibit"]["gap"]
+
+
+def union(a, b):
+    x0, y0 = min(a[0], b[0]), min(a[1], b[1])
+    x1, y1 = max(a[0] + a[2], b[0] + b[2]), max(a[1] + a[3], b[1] + b[3])
+    return (x0, y0, x1 - x0, y1 - y0)
+
+
+PROP_PRIMS = ("notes", "checklist", "chapter", "verdict")  # P2 实物镜头：数字碑 / 信号闸 / 档案封面 / 涂黑卷宗
+CHECK_STAMP = {"go": "通过", "stop": "红灯", "warn": "警惕", "info": "复核"}
+
+
+def notes_geom(n, A, w, h):
+    """P2 数字碑：卡片吃满标题下方全部高度（与 Prims.tsx notesGeom 同一公式）"""
+    if A["w"] > A["h"]:
+        cols = min(n, max(1, int(w // 320)))
+    else:
+        cols = 1 if A["h"] / A["w"] > 1.5 else (1 if n <= 2 else 2)
+    rows = math.ceil(n / cols)
+    g, y0 = 24, head_h(A) + 14
+    cw = (w - (cols - 1) * g) / cols
+    ch = (h - y0 - (rows - 1) * g) / rows
+    return cols, rows, g, y0, cw, ch
+
+
+def check_geom(n, A, w, h):
+    """P2 信号闸：每条 = 一张票据（左红黄绿灯箱 + 文字 + 右侧状态章）；整块垂直居中（与 Prims.tsx checkGeom 同一公式）"""
+    y0, g = head_h(A) + 14, 18
+    rh = min((h - y0 - (n - 1) * g) / n, 300 if A["h"] > A["w"] else 250)
+    used = y0 + n * rh + (n - 1) * g
+    oy = max(0.0, (h - used) * 0.5)
+    hw = jround(rh * 0.42)
+    sw = jround(min(rh * 0.95, 200))
+    tx = 28 + hw + 32
+    return y0, g, rh, used, oy, hw, sw, tx, w - tx - sw - 28
+
+
+def chapter_geom(A, title, w, h):
+    """P2 档案封面：标题逐字落下，标题框左缘 56px，垂直 38% 处"""
+    tf = fit_font(title or "", A["type"]["hero"] * 1.1, w - 112)
+    return tf, h * 0.38 - tf / 2
+
+
+def l1_geom(st, A, v=2):
+    """返回 (bbox, foci, els)：
+    els  = [(rect, f_on)] L1 实际元素矩形（站点内容坐标，原点 = rect + PAD；f_on 起才算上屏）—— G-FILL 按其并集面积计，L0 墙 / 网格 / 暗角不算；
+    bbox = els 外接框（镜头自动取景）；foci = [(帧, x, y)] 条目中心（句级重瞄）。
+    v=1 按 P2 之前的旧排版复算（评旧 plan / 旧成片）；旧版 mood（无 bleed 字段）的同图虚化铺底不算主体。"""
+    T = A["type"]
+    d = st.get("d") or {}
+    prim = st["prim"]
+    land = A["w"] > A["h"]
+    exh = d.get("exhibit") if prim in TEXT_PRIMS else None
+    w, h = content_box(A, True, bool(exh))
+    title = st.get("title") or ""
+    t1 = st["t1"] if st["f0"] else 0
+    foci, els = [], []
+
+    def head(y=0.0, f_on=t1):
+        if title:
+            els.append(((0.0, y + T["label"] * 1.4, head_w(A, title, w), T["h2"] * 1.25), f_on))
+
+    if prim == "chapter" and v >= 2:
+        els.append(((0.0, 0.0, w, h), t1))
+        tf, ty = chapter_geom(A, title, w, h)
+        foci.append((t1 + 6, 56 + text_w(title, tf) / 2, ty + tf / 2))
+        if d.get("stamp"):
+            foci.append((d["stamp"]["f"], w * 0.76, h * 0.16))
+    elif prim == "chapter":
+        tf = fit_font(title, T["hero"], w)
+        ty = h * 0.34
+        els.append(((0.0, ty, text_w(title, tf), tf * 1.22), t1))
+        if st.get("sub"):
+            sf = fit_font(st["sub"], T["body"] * 1.15, w)
+            els.append(((0.0, ty + tf * 1.22 + 40, text_w(st["sub"], sf), sf * 1.12), t1))
+        if d.get("stamp"):
+            ss = T["h2"]
+            sw = text_w(d["stamp"]["text"], ss) + ss * 0.8 + 14
+            sx, sy = w * 0.72, ty - T["label"] * 3
+            els.append(((sx - sw / 2, sy - ss * 0.9, sw, ss * 1.8), d["stamp"]["f"]))
+            foci.append((d["stamp"]["f"], sx, sy))
+    elif prim == "notes":
+        items = d.get("items") or []
+        n = max(1, len(items))
+        if v >= 2:
+            head()
+            cols, rows, g, y0, cw, ch = notes_geom(n, A, w, h)
+            for i, it in enumerate(items):
+                r = ((i % cols) * (cw + g), y0 + (i // cols) * (ch + g), cw, ch)
+                els.append((r, t1))
+                foci.append((it["f"], r[0] + cw / 2, r[1] + ch / 2))
+        else:
+            cols = notes_cols(n, A)
+            rows = math.ceil(n / cols)
+            g, y0 = 28, head_h(A) + 10
+            cw = (w - (cols - 1) * g) / cols
+            ch = min((h - y0 - (rows - 1) * g) / rows, T["num"] * 1.15 + T["body"] * 1.4 + 56)
+            oy = settle_y(A, h, y0 + rows * ch + (rows - 1) * g)
+            head(oy)
+            for i, it in enumerate(items):
+                r = ((i % cols) * (cw + g), oy + y0 + (i // cols) * (ch + g), cw, ch)
+                els.append((r, it["f"]))
+                foci.append((it["f"], r[0] + cw / 2, r[1] + ch / 2))
+    elif prim == "checklist":
+        items = d.get("items") or []
+        n = max(1, len(items))
+        if v >= 2:
+            y0, g, rh, used, oy, hw, sw, tx, tw = check_geom(n, A, w, h)
+            head(oy)
+            for i, it in enumerate(items):
+                r = (0.0, oy + y0 + i * (rh + g), w, rh)
+                els.append((r, t1))
+                foci.append((it["f"], w / 2, r[1] + rh / 2))
+        else:
+            y0 = head_h(A) + 16
+            rh = min((h - y0 - (n - 1) * 18) / n, T["body"] * 2.4)
+            lamp = min(rh * 0.7, 72)
+            oy = settle_y(A, h, y0 + n * (rh + 18) - 18)
+            head(oy)
+            for i, it in enumerate(items):
+                tf = fit_font(it["text"], T["body"] * 1.1, w - lamp - 28)
+                tw_ = lamp + 28 + text_w(it["text"], tf)
+                r = (0.0, oy + y0 + i * (rh + 18), tw_, rh)
+                els.append((r, it["f"]))  # 旧版未说到的行只有 0.32 透明度，不算上屏
+                foci.append((it["f"], tw_ / 2, r[1] + rh / 2))
+    elif prim == "flow":
+        items = d.get("items") or []
+        n = max(1, len(items))
+        nw, xs, y0, rh = flow_geom(n, A, w, h)
+        gy = 44 if land else 56
+        oy = settle_y(A, h, y0 + n * rh + (n - 1) * gy)
+        head()
+        for i, it in enumerate(items):
+            r = (i * xs, oy + y0 + i * (rh + gy), nw, rh)
+            els.append((r, it["f"]))
+            foci.append((it["f"], r[0] + nw / 2, r[1] + rh / 2))
+    elif prim == "contrast":
+        y0, g = head_h(A) + 10, 48
+        pw = (w - g) / 2 if land else w
+        cap = T["num"] * 1.15 + T["body"] * 1.1 * 1.6 + 120
+        ph = min(cap, (h - y0) if land else (h - y0 - g) / 2)
+        oy = max(0.0, (h - y0 - ph) * 0.35) if land else settle_y(A, h, y0 + 2 * ph + g)
+        head()
+        if d.get("left"):
+            els.append(((0.0, oy + y0, pw, ph), t1 if v >= 2 else d["left"]["f"]))
+            foci.append((d["left"]["f"], pw / 2, oy + y0 + ph / 2))
+        if d.get("right"):
+            r = ((pw + g) if land else 0.0, oy + y0 + (0 if land else ph + g), pw, ph)
+            els.append((r, t1 if v >= 2 else d["right"]["f"]))
+            foci.append((d["right"]["f"], r[0] + pw / 2, r[1] + ph / 2))
+    elif prim == "bars":
+        rows = d.get("rows") or []
+        y0 = head_h(A) + 26
+        rh = T["body"] * 1.3 + 14 + T["body"] * 0.8 + 36
+        oy = settle_y(A, h, y0 + len(rows) * rh + (T["body"] * 2 if d.get("diff") else 0))
+        head(oy)
+        mx = max([abs(r.get("num") or 0) for r in rows] + [1e-9])
+        for i, r in enumerate(rows):
+            y = oy + y0 + i * rh
+            els.append(((0.0, y, w, T["body"] * 1.3), t1 if v >= 2 else r["f"]))
+            if v >= 2:  # 空槽轨道一到站即在场
+                els.append(((0.0, y + T["body"] * 1.3 + 14, w, T["body"] * 0.8), t1))
+            els.append(((0.0, y + T["body"] * 1.3 + 14, w * abs(r.get("num") or 0) / mx, T["body"] * 0.8), r["f"]))
+            foci.append((r["f"], w / 2, y + rh / 2))
+    elif prim == "verdict":
+        els.append(((0.0, 0.0, w, h), t1))
+        foci = [(it["f"], w / 2, 60 + T["label"] * 1.5 + T["h2"] * 1.4 + i * T["h2"] * 1.9 + 35) for i, it in enumerate(d.get("items") or [])]
+        if d.get("stamp"):
+            foci.append((d["stamp"]["f"], w * 0.55, h * 0.8))
+    elif prim == "mood":
+        wf, hf = content_box(A, False)
+        img = d.get("img") or {}
+        if img.get("bleed"):
+            els.append(((-(A["safe"]["x"] + PAD), -(A["safe"]["y"] + PAD), A["w"], A["h"]), t1))
+        elif "bleed" in img:
+            els.append((contain_in((0, 0, wf, hf), img["size"]), t1))
+        else:
+            cap = T["h2"] * 1.3 + T["body"] * 1.5 + 16
+            ih = hf - cap - 16
+            els.append((contain_in((0, 0, wf, ih), img.get("size") or [16, 9]), t1))
+            els.append(((0.0, ih + 24, text_w(title, fit_font(title, T["h2"], wf)), T["h2"] * 1.2), t1))
+    elif prim == "evidence":
+        imgs = d.get("imgs") or []
+        head()
+        sp = SPEC["evidence"]["sheetPad"]
+        for i, im in enumerate(imgs):
+            r = sheet_rects(len(imgs), evidence_area(A, len(imgs)), A)[i]
+            ix, iy, iw, ih = contain_in((r[0] + sp, r[1] + sp, r[2] - 2 * sp, r[3] - 2 * sp), im["size"], A["h"] > A["w"])
+            els.append(((ix - sp, iy - sp, iw + 2 * sp, ih + 2 * sp), t1))
+    else:  # burst：多图飞散吃满内容盒
+        wf, hf = content_box(A, False)
+        els.append(((0.0, 0.0, wf, hf), t1))
+    if exh:
+        dy = exhibit_dy(A)
+        els = [((r[0], r[1] + dy, r[2], r[3]), fo) for r, fo in els]
+        foci = [(f, x, y + dy) for f, x, y in foci]
+        els.append((exhibit_rect(A, exh["size"]), exh["f"]))
+    box = els[0][0] if els else (0.0, 0.0, w, h)
+    for r, _ in els[1:]:
+        box = union(box, r)
+    return box, foci, els
+
+
+def hold_at(s, f, i):
+    """站点停留期摄影机（与 Episode.tsx holdAt 同一公式；travel 由 cam_at 处理）"""
+    C, F = SPEC["camera"], SPEC["frame"]
+    keys = (s.get("cam") or {}).get("keys")
+    if not keys:
+        keys = [{"f": s["t1"], "cx": s["rect"]["x"] + s["rect"]["w"] / 2, "cy": s["rect"]["y"] + s["rect"]["h"] / 2, "z": 1.0}]
+        legacy = True
+    else:
+        legacy = False
+    cx, cy, z = keys[0]["cx"], keys[0]["cy"], keys[0]["z"]
+    for j in range(1, len(keys)):
+        q = (f - (keys[j]["f"] - F["beatIn"])) / F["beatDur"]
+        if q <= 0:
+            break
+        q = min(1.0, q)
+        q = q * q * (3 - 2 * q)
+        cx += (keys[j]["cx"] - keys[j - 1]["cx"]) * q
+        cy += (keys[j]["cy"] - keys[j - 1]["cy"]) * q
+        z += (keys[j]["z"] - keys[j - 1]["z"]) * q
+    h0 = s["t1"] if i > 0 else 0
+    q = min(1.0, max(0.0, (f - h0) / max(1, s["f1"] - h0)))
+    drift = C["driftPx"] * q * (-1 if i % 2 else 1) if (legacy or s["prim"] in ("evidence", "burst")) else 0.0
+    return cx + drift, cy, z * (1 + C["driftZoom"] * q)
+
+
+def cam_at(f, st):
+    """返回 (cx, cy, z, i, prev_i)：prev_i 为过场中上一站（否则 None）"""
+    C = SPEC["camera"]
+    i = 0
+    for k, s in enumerate(st):
+        if f >= s["t0"]:
+            i = k
+    s = st[i]
+    if i > 0 and f < s["t1"]:
+        a = hold_at(st[i - 1], s["t0"], i - 1)
+        b = hold_at(s, s["t1"], i)
+        u = min(1.0, max(0.0, (f - s["t0"]) / max(1, s["t1"] - s["t0"])))
+        t = u * u * (3 - 2 * u)
+        dip = C["pageDip"] if s["pageTurn"] else C["dip"]
+        return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, (a[2] + (b[2] - a[2]) * t) * (1 - dip * math.sin(math.pi * u)), i, i - 1)
+    cx, cy, z = hold_at(s, f, i)
+    return cx, cy, z, i, None
 
 
 # ───────────── 字幕逐字时间轴（与 V10 cue_char_frame 同一算法，返回绝对帧） ─────────────
@@ -199,6 +491,7 @@ class Compiler:
     # ── 素材 ──
     def _align_images(self):
         out = {}
+        self.align_snip = {}
         al = self.ep / "clips" / "alignment.txt"
         segs = self.grid["segments"]
         if not al.is_file():
@@ -210,6 +503,7 @@ class Compiler:
             key = _clean(snip)
             if not key:
                 continue
+            self.align_snip[name] = snip
             # 取与口播片段"最长公共子串"最长的段（旧版只比前 6 字，"政治局会议定…"会错配到前文段 → 张冠李戴）
             best, best_n = None, 0
             for s in segs:
@@ -466,17 +760,277 @@ class Compiler:
             else:
                 p["t0"] = max(pre[k - 1]["f0"] + 8, p["f0"] - cam["lead"])
                 p["t1"] = min(p["t0"] + (cam["pageMove"] if p["pageTurn"] else cam["move"]), p["f1"] - 24)
-        # ── 构建站点数据 ──
+        # ── 构建站点数据（P1：先分配证物挂件，文字区宽度随之收窄；挂件后放不下就撤掉挂件重排） ──
+        self.assign_exhibits(pre)
         self._ev_hist, self._ev_last = [], {}
-        stations = [self.build(k, p) for k, p in enumerate(pre)]
+        stations = []
+        for k, p in enumerate(pre):
+            e0, w0 = len(self.errors), len(self.warns)
+            st = self.build(k, p)
+            if p.get("exhibit") and (self._bad_fit(p) or len(self.errors) > e0):
+                del self.errors[e0:]
+                del self.warns[w0:]
+                self.warns.append(f"{p['seg']['seg_id']}: 挂证物 {p['exhibit']['file']} 后文字放不下，撤掉挂件")
+                p["exhibit"] = None
+                st = self.build(k, p)
+            stations.append(st)
+        for k, (st, p) in enumerate(zip(stations, pre)):
+            st["cam"] = self.frame_cam(k, st, p)
         impacts, sfx = self.events(stations)
+        assets = self.asset_stats(stations)
         plan = {
             "engine": "v2", "episode": self.ep.name, "aspect": self.aspect, "world": self.world, "fps": FPS,
             "durationInFrames": total, "stations": stations, "impacts": impacts, "sfx": sfx,
-            "theme": self.world,
+            "theme": self.world, "wall": self.wall_pools(stations, assets), "assets": assets, "primsV": 2,
         }
         self.gates(plan, pre)
         return plan, pre
+
+    # ── P1：素材预算（纯文字站点挂一张口播点名的证物；未上屏素材优先） ──
+    @staticmethod
+    def _lcs(a, b):
+        a, b = _clean(a or ""), _clean(b or "")
+        if not a or not b:
+            return ""
+        m = difflib.SequenceMatcher(None, a, b, autojunk=False).find_longest_match(0, len(a), 0, len(b))
+        return a[m.a: m.a + m.size]
+
+    @staticmethod
+    def _cjk(s):
+        return sum(1 for ch in s if ord(ch) >= 0x2E80)
+
+    def clip_names(self):
+        d = self.ep / "clips"
+        return sorted(p.name for p in d.iterdir() if p.suffix.lower() in IMG_EXT) if d.is_dir() else []
+
+    def entity_alias(self):
+        """实体词典：东财截图文件名 STOCK/INDEX_<名称>_<代码> + narrative.entities 声明；4 字以上名称附 2 字简称（格尔软件 → 格尔）"""
+        if hasattr(self, "_ents"):
+            return self._ents
+        names = set()
+        for n in self.clip_names():
+            m = re.search(r"STOCK_([^_]+)_\d{6}", n)  # 只认个股；大盘指数（INDEX）是复盘的公共背景，按通用图走口播对齐
+            if m:
+                names.add(m.group(1))
+        for u in self.units.values():
+            for e in u.get("entities") or []:
+                nm = e.get("name") if isinstance(e, dict) else e if isinstance(e, str) else None
+                if nm:
+                    names.add(nm)
+        self._ents = {nm: [nm] + ([nm[:2]] if len(nm) >= 4 and self._cjk(nm) == len(nm) else []) for nm in names}
+        return self._ents
+
+    def ents_in(self, text):
+        t = _clean(text or "")
+        return {nm for nm, al in self.entity_alias().items() if any(a in t for a in al)}
+
+    def assign_exhibits(self, pre):
+        """P2 挂件：① 实体防张冠李戴——带实体的图（个股截图 / 个股信息卡）只挂到本段点名或话题延续（≤3 段）的同实体站，
+        且本段未直呼其名时还需文件名 / 对齐口播的文字佐证；不带实体的通用图（实景 / 市场卡）只认 alignment 口播片段强匹配，
+        文件名模糊词（"国产算力"之类）不算；② 冷却——同一张图当挂件与当主图间隔 ≥ cooldown 站。"""
+        X = SPEC["exhibit"]
+        cd = X.get("cooldown", 4)
+        main = {}
+        for k, p in enumerate(pre):
+            data = p["C"].get(p["prim"]) or {}
+            for im in (data.get("imgs") or []) + ([data["img"]] if data.get("img") else []):
+                main.setdefault(im["file"], []).append(k)
+        names = self.clip_names()
+        img_ents = {n: self.ents_in(Path(n).stem) for n in names}
+        mention, topic, carry = [], [], 0
+        for k, p in enumerate(pre):
+            u = p["u"]
+            bits = [p["seg"].get("text", ""), p["title"] or "", p["sub"] or ""]
+            bits += [str(it.get(x, "")) for it in (u.get("items") or []) if isinstance(it, dict) for x in ("text", "label", "value")]
+            m = self.ents_in(" ".join(bits))
+            if m:
+                carry = 0
+            else:
+                carry += 1
+            mention.append(m)
+            topic.append(m if m else (topic[-1] if topic and carry <= 3 else set()))
+        cands, self.exhibit_rejects = [], []
+        for k, p in enumerate(pre):
+            p["exhibit"] = None
+            if p["prim"] not in TEXT_PRIMS:
+                continue
+            u = p["u"]
+            bits = [p["seg"].get("text", ""), p["title"] or "", p["sub"] or "", p["kicker"] or ""]
+            bits += [str(it.get(x, "")) for it in (u.get("items") or []) if isinstance(it, dict) for x in ("text", "label", "value", "cue")]
+            bits += [str((u.get(s_) or {}).get(x, "")) for s_ in ("left", "right", "stamp") for x in ("label", "value", "text", "cue")]
+            corpus = " ".join(bits)
+            seg_txt = p["seg"].get("text", "")
+            for n in names:
+                core = re.sub(r"东财|STOCK|INDEX|\d{6}", "", re.sub(r"^\d+_", "", Path(n).stem))
+                a_ = self._lcs(core, corpus)
+                s1 = len(a_) if len(a_) >= X["minLcs"] and self._cjk(a_) >= 2 else 0
+                b_ = self._lcs(self.align_snip.get(n, ""), seg_txt)
+                s2 = len(b_) if len(b_) >= X["minSnip"] and self._cjk(b_) >= 3 else 0
+                if not (s1 or s2):
+                    continue
+                near = [j for j in main.get(n, []) if abs(j - k) < cd]
+                if near:
+                    self.exhibit_rejects.append(f"{p['seg']['seg_id']}×{n[:16]}：冷却（距主图 {min(abs(j - k) for j in near)} 站 < {cd}）")
+                    continue
+                E = img_ents[n]
+                if E:
+                    if not (E & (mention[k] | topic[k])):
+                        self.exhibit_rejects.append(f"{p['seg']['seg_id']}×{n[:16]}：实体 {sorted(E)} 不在本段话题 {sorted(mention[k] | topic[k]) or '无'}")
+                        continue
+                    sc, hit = (max(s1, s2) + 10, "直呼") if E & mention[k] else (max(s1, s2), "话题延续")
+                else:
+                    if not s2:
+                        self.exhibit_rejects.append(f"{p['seg']['seg_id']}×{n[:16]}：通用图只有文件名模糊词「{a_}」，无口播对齐")
+                        continue
+                    sc, hit = s2, "口播对齐"
+                cands.append((0 if n not in main else 1, -sc, k, n, f"{hit}「{a_ if s1 >= s2 else b_}」"))
+        cands.sort()
+        taken_st, taken_im = set(), set()
+        for un, nsc, k, n, why in cands:
+            if k in taken_st or n in taken_im:
+                continue
+            im = self.image(n)
+            if not im:
+                continue
+            pre[k]["exhibit"] = im
+            pre[k]["exhibit_why"] = why + ("" if un == 0 else "·复用")
+            taken_st.add(k)
+            taken_im.add(n)
+
+    def _bad_fit(self, p):
+        mf = self.A["minFont"]
+        return any(t[0] and fit_font(t[0], t[1], t[2]) < mf for t in p["texts"])
+
+    # ── P1：镜头自动取景 + 句级重瞄 ──
+    def frame_cam(self, k, st, p):
+        A, F = self.A, SPEC["frame"]
+        land = A["w"] > A["h"]
+        r = st["rect"]
+        ox, oy = r["x"] + PAD, r["y"] + PAD
+        (bx, by, bw, bh), foci, _els = l1_geom(st, A)
+        wb = (ox + bx, oy + by, bw, bh)
+        rc = (r["x"] + r["w"] / 2, r["y"] + r["h"] / 2)
+        t1 = st["t1"] if k else 0
+        box = [round(v, 1) for v in wb]
+        if st["prim"] in ("evidence", "burst"):
+            # 证物 / 爆炸：机位不平移（交互区 / 红线 4 门禁按站点中心复算），只在字幕句首与空档做 ±beatZoom 的纯推拉呼吸，
+            # 与透镜推镜 / 荧光笔 / 炸开聚拢这些站内事件一起保证 G-BEAT
+            ev = [m["f"] for m in st["d"].get("marks") or []] + ([st["d"]["push"]["at"], st["d"]["push"]["release"]] if st["d"].get("push") else [])
+            if st["prim"] == "burst":
+                ev += [st["d"]["boom"], st["d"]["gather"], st["d"]["gather"] + SPEC["burst"]["gatherDur"]]
+            lo, hi = t1 + 12, st["f1"] - 14
+            cand = sorted({jround(float(ln["start"]) * FPS) for ln in p["T"].lines if lo <= jround(float(ln["start"]) * FPS) <= hi})
+            beats = []
+            for f in cand:
+                if all(abs(f - e) >= F["beatMinSep"] for e in ev + beats):
+                    beats.append(f)
+            while True:
+                edges = sorted(set([t1, st["f1"] + 4] + [e for e in ev if t1 <= e <= st["f1"]] + beats))
+                j = max(range(len(edges) - 1), key=lambda q: edges[q + 1] - edges[q])
+                mid = (edges[j] + edges[j + 1]) // 2
+                if edges[j + 1] - edges[j] <= F["beatGapSec"] * FPS or not (lo <= mid <= hi):
+                    break
+                beats.append(mid)
+            keys = [{"f": t1, "cx": rc[0], "cy": rc[1], "z": 1.0}]
+            for j, f in enumerate(sorted(beats)):
+                keys.append({"f": int(f), "cx": rc[0], "cy": rc[1], "z": round(1 + F["beatZoom"] * (1 if j % 2 == 0 else 0), 4)})
+            return {"keys": keys, "box": box}
+        bleed = st["prim"] == "mood" and (st["d"].get("img") or {}).get("bleed")
+        if bleed:
+            z0, c0 = 1.0, rc
+        else:
+            tw, th_ = A["safe"]["w"] - 2 * F["margin"], A["safe"]["h"] - 2 * F["margin"]
+            z0 = min(F["zMax"], max(1.0, min(tw / max(1, bw), th_ / max(1, bh)) / F["headroom"])) if land else 1.0
+            c0 = (wb[0] + bw / 2, wb[1] + bh / 2) if land else (rc[0], wb[1] + bh / 2)
+
+        def clamp(cx, cy, z):
+            if bleed:
+                return cx, cy
+            zz = z * (1 + SPEC["camera"]["driftZoom"])  # 含整段慢推：L1 主体任何时刻都不出安全区（旧版用满屏边余量 → 挂件右缘出画）
+            hw = A["safe"]["w"] / 2 / zz
+            hh = A["safe"]["h"] / 2 / zz
+            if land:
+                cx = wb[0] + bw / 2 if bw > 2 * hw else min(max(cx, wb[0] + bw - hw), wb[0] + hw)
+            else:
+                cx = c0[0]
+            cy = wb[1] + bh / 2 if bh > 2 * hh else min(max(cy, wb[1] + bh - hh), wb[1] + hh)
+            return cx, cy
+
+        c0 = clamp(c0[0], c0[1], z0)
+        lo, hi = t1 + 12, st["f1"] - 14
+        raw = [(f, (ox + x, oy + y)) for f, x, y in foci] + [(jround(float(ln["start"]) * FPS), None) for ln in p["T"].lines]
+        raw = sorted([c for c in raw if lo <= c[0] <= hi], key=lambda c: (c[0], c[1] is None))
+        beats = []
+        for f, foc in raw:
+            if beats and f - beats[-1][0] < F["beatMinSep"]:
+                if foc is not None and beats[-1][1] is None:
+                    beats[-1] = (f, foc)
+                continue
+            beats.append((f, foc))
+        gap = F["beatGapSec"] * FPS
+        while True:  # 填空：任意两次事件间隔 ≤ beatGapSec（到站 → 首个重瞄 → … → 下一站到站）
+            edges = [t1] + [b[0] for b in beats] + [st["f1"] + 4]
+            worst = max(range(len(edges) - 1), key=lambda j: edges[j + 1] - edges[j])
+            if edges[worst + 1] - edges[worst] <= gap:
+                break
+            mid = (edges[worst] + edges[worst + 1]) // 2
+            if not (lo <= mid <= hi):
+                break
+            beats.append((mid, None))
+            beats.sort(key=lambda b: b[0])
+        keys = [{"f": t1, "cx": round(c0[0], 1), "cy": round(c0[1], 1), "z": round(z0, 4)}]
+        for j, (f, foc) in enumerate(beats):
+            z = z0 * (1 + F["beatZoom"] * (1 if j % 2 == 0 else 0))  # 逐拍推 / 回交替 ±beatZoom（旧式累加后两拍几乎同倍率，竖屏只能纵移时等于没动）
+            if foc is not None:
+                tx, ty = c0[0] + (foc[0] - c0[0]) * F["beatShift"], c0[1] + (foc[1] - c0[1]) * F["beatShift"]
+            else:
+                sg = 1 if j % 2 == 0 else -1
+                ex_w = A["w"] if bleed else bw
+                ex_h = A["h"] if bleed else bh
+                tx, ty = c0[0] + sg * F["beatAlt"][0] * ex_w, c0[1] - sg * F["beatAlt"][1] * ex_h
+            tx, ty = clamp(tx, ty, z)
+            keys.append({"f": int(f), "cx": round(tx, 1), "cy": round(ty, 1), "z": round(z, 4)})
+        return {"keys": keys, "box": box}
+
+    # ── P1：素材利用率 + L0 素材墙 ──
+    def asset_stats(self, stations):
+        s2f = {v["src"]: v["file"] for v in self._imgcache.values() if v}
+        l1 = []
+        for s in stations:
+            d = s["d"]
+            for im in (d.get("imgs") or []) + [x for x in (d.get("img"), d.get("exhibit")) if x]:
+                if s2f.get(im["src"]):
+                    l1.append(s2f[im["src"]])
+        names = self.clip_names()
+        l1 = [n for n in names if n in set(l1)]
+        return {"clips": len(names), "l1": len(l1), "ratio": round(len(l1) / max(1, len(names)), 3), "unused": [n for n in names if n not in l1]}
+
+    def wall_pools(self, stations, assets):
+        n = stations[-1]["page"] + 1
+        base = [[] for _ in range(n)]
+        for s in stations:
+            d = s["d"]
+            for im in (d.get("imgs") or []) + [x for x in (d.get("img"), d.get("exhibit")) if x]:
+                base[s["page"]].append(im["src"])
+        seg_page = {s["seg"]: s["page"] for s in stations}
+        assets["wall_only"] = []
+        for name in assets["unused"]:
+            segs = [sid for sid, ns in self.seg_images.items() if name in ns]
+            im = self.image(name)
+            if im and segs and segs[0] in seg_page:
+                base[seg_page[segs[0]]].append(im["src"])
+                assets["wall_only"].append(name)
+        base = [list(dict.fromkeys(p)) for p in base]
+        pools = [list(p) for p in base]
+        mp = SPEC["backdrop"]["minPool"]
+        for i in range(n):
+            j = 1
+            while len(pools[i]) < mp and j < n:
+                for q in (i - j, i + j):
+                    if 0 <= q < n:
+                        pools[i] += [x for x in base[q] if x not in pools[i]]
+                j += 1
+        return pools
 
     def build(self, k, p):
         sid = p["seg"]["seg_id"]
@@ -487,10 +1041,13 @@ class Compiler:
               "page": p["page"], "pageTurn": p["pageTurn"], "rect": p["rect"], "title": p["title"], "kicker": p["kicker"], "sub": p["sub"], "d": {}}
         p["texts"] = []  # (text, base, box_w, slot, check_numbers, explicit, src, expr)
         A = self.A
-        CW, CH = content_box(A, True)
-        CWf, _ = content_box(A, False)
+        exh = p.get("exhibit") if p["prim"] in TEXT_PRIMS else None
+        CW, CH = content_box(A, True, bool(exh))
+        CWf, _ = content_box(A, False, bool(exh))
         T_ = A["type"]
-        head = lambda reserve=True: p["texts"].append((p["title"], T_["h2"], content_box(A, reserve)[0], "title", True, True, None, None))  # noqa: E731
+        head = lambda reserve=True: p["texts"].append((p["title"], T_["h2"], content_box(A, reserve, bool(exh))[0], "title", True, True, None, None))  # noqa: E731
+        if exh:
+            st["d"]["exhibit"] = {"src": exh["src"], "size": exh["size"], "dark": exh["dark"], "f": int(max(0, ctx["t1"] - 8)), "file": exh["file"]}
         lastf = [ctx["t1"] - 4 - 8]
 
         def fr(cue, label, fb_step=24, explicit=ex):
@@ -502,7 +1059,7 @@ class Compiler:
 
         prim, d = p["prim"], st["d"]
         if prim == "chapter":
-            p["texts"] += [(p["title"], T_["hero"], CW, "title", True, True, None, None), (p["sub"], T_["body"] * 1.15, CW, "sub", True, True, None, None)]
+            p["texts"] += [(p["title"], T_["hero"] * 1.1, CW - 112, "title", True, True, None, None), (p["sub"], T_["body"] * 1.2, CW - 112, "sub", True, True, None, None)]
             if data.get("stamp"):
                 d["stamp"] = {"f": fr(data["stamp"].get("cue"), "印章"), "text": data["stamp"]["text"]}
                 p["texts"].append((d["stamp"]["text"], T_["h2"], CW, "stamp", True, ex, None, None))
@@ -510,18 +1067,17 @@ class Compiler:
             head()
             items = data["items"][:6]
             n = max(1, len(items))
-            cols = notes_cols(n, A)
-            cw = (CW - (cols - 1) * 28) / cols
+            cols, rows, _g, _y0, cw, ch = notes_geom(n, A, CW, CH)
+            room = (ch - 54 - 26 - T_["label"] * 1.6 - T_["body"] * 1.1 * 1.2 - 8) / 1.05  # 数字与标签纵向不重叠（与 Prims.tsx 同式）
+            vbase = min(T_["num"] * 1.5, ch * 0.42, room)
             d["items"] = []
             for it in items:
                 f = fr((it.get("cue"), it.get("value")), it.get("value", ""))
                 d["items"].append({"f": f, "value": it["value"], "label": it.get("label") or ""})
-                p["texts"] += [(it["value"], T_["num"], cw - 64, "value", True, it.get("_src") != "srt" or ex, it.get("src"), it.get("expr")),
-                               (it.get("label") or "", T_["body"], cw - 64, "label", True, False, None, None)]
-            rows = math.ceil(n / cols)
-            ch = min((CH - head_h(A) - 10 - (rows - 1) * 28) / rows, T_["num"] * 1.15 + T_["body"] * 1.4 + 56)
-            if ch < T_["num"] * 0.9 + T_["body"] * 1.2 + 40:
-                self.errors.append(f"{sid}: notes {n} 条在 {self.aspect} 放不下（卡高 {ch:.0f}px）")
+                p["texts"] += [(it["value"], vbase, cw - 56, "value", True, it.get("_src") != "srt" or ex, it.get("src"), it.get("expr")),
+                               (it.get("label") or "", T_["body"] * 1.1, cw - 56, "label", True, False, None, None)]
+            if ch < T_["num"] * 0.9 + T_["body"] * 1.2 + 40 or room < T_["num"] * 0.6:
+                self.errors.append(f"{sid}: notes {n} 条在 {self.aspect} 放不下（卡高 {ch:.0f}px，数字可用高 {room:.0f}px）")
         elif prim == "contrast":
             head()
             side = A["w"] > A["h"]
@@ -564,14 +1120,15 @@ class Compiler:
             head()
             items = data["items"][:5]
             n = max(1, len(items))
-            row_h = min((CH - head_h(A) - 16 - (n - 1) * 18) / n, T_["body"] * 2.4)
-            lamp = min(row_h * 0.7, 72)
+            _y0, _g, row_h, _u, _oy, _hw, sw_, _tx, tw_ = check_geom(n, A, CW, CH)
+            tbase = min(T_["body"] * 1.5, row_h * 0.34)
             d["items"] = []
             for it in items:
                 txt = it["text"]
                 state = it.get("state") or ("go" if GO_W.search(txt) else "stop" if STOP_W.search(txt) else "warn" if COND_W.search(txt) else "info")
                 d["items"].append({"f": fr(it.get("cue") or txt, txt[:8]), "text": txt, "state": state})
-                p["texts"].append((txt, T_["body"] * 1.1, CW - lamp - 28, "item", True, ex, None, None))
+                p["texts"].append((txt, tbase, tw_, "item", True, ex, None, None))
+                p["texts"].append((CHECK_STAMP[state], min(T_["h2"], row_h * 0.3), sw_ - 24, "stamp", False, False, None, None))
             if row_h < T_["body"] * 1.4:
                 self.errors.append(f"{sid}: checklist {n} 条在 {self.aspect} 放不下（行高 {row_h:.0f}px）")
         elif prim == "flow":
@@ -603,8 +1160,18 @@ class Compiler:
             if len(d["imgs"]) < 3:
                 self.errors.append(f"{sid}: burst 至少 3 张图")
         elif prim == "mood":
-            d["img"] = {k_: data["img"][k_] for k_ in ("src", "size", "dark")}
-            p["texts"] += [(p["title"], T_["h2"], CWf, "title", True, True, None, None), (p["sub"], T_["body"], CWf, "sub", True, True, None, None)]
+            im, M = data["img"], SPEC["mood"]
+            stem = Path(im["file"]).stem
+            cov = max((A["w"] + 2 * M["bleedMargin"]) / im["size"][0], (A["h"] + 2 * M["bleedMargin"]) / im["size"][1])
+            bleed = bool(BLEED_OK.search(stem)) and not INFO_W.search(stem) and cov <= M["maxUpscale"]
+            if BLEED_OK.search(stem) and not bleed:
+                why = "命中信息图关键词" if INFO_W.search(stem) else f"需放大 {cov:.2f}× > {M['maxUpscale']}"
+                self.warns.append(f"{sid}: mood {im['file']} 未全屏出血（{why}），退回原图比例图框")
+            elif bleed and cov > M["softUpscale"]:
+                self.warns.append(f"{sid}: mood {im['file']} 全屏需放大 {cov:.2f}×（> {M['softUpscale']}，画面会偏软，建议换 ≥{int((A['w'] + 2 * M['bleedMargin']) / M['softUpscale'])}px 宽的原图）")
+            d["img"] = {"src": im["src"], "size": im["size"], "dark": im["dark"], "bleed": bleed}
+            tw = CWf * 0.8 if bleed else contain_in((0, 0, CWf, CH), im["size"])[2] - 64
+            p["texts"] += [(p["title"], T_["h1"], tw, "title", True, True, None, None), (p["sub"], T_["body"] * 1.1, tw, "sub", True, True, None, None)]
         elif prim == "evidence":
             imgs = data["imgs"]
             if ev_side(A, len(imgs)):
@@ -838,7 +1405,13 @@ class Compiler:
             d = s["d"]
             n = len(d.get("items") or d.get("rows") or []) or (len(d.get("imgs") or []) if s["prim"] == "evidence" else "")
             extra = (f"{d.get('variant', '')}{'+透镜' if d.get('marks') else ''} marks {len(d.get('marks') or [])}" if s["prim"] == "evidence"
-                     else f"{len(d.get('imgs') or [])} 图{' 预告' if d.get('preview') else ''} 聚拢@{d.get('gather', 0) / FPS:.1f}s" if s["prim"] == "burst" else str(n))
+                     else f"{len(d.get('imgs') or [])} 图{' 预告' if d.get('preview') else ''} 聚拢@{d.get('gather', 0) / FPS:.1f}s" if s["prim"] == "burst"
+                     else ("全屏出血" if d["img"].get("bleed") else "原图比例框") if s["prim"] == "mood" else str(n))
+            if d.get("exhibit"):
+                extra += f" ＋挂件 {d['exhibit']['file'][:14]}…（{p.get('exhibit_why', '')}）"
+            ck = s.get("cam") or {}
+            if ck.get("keys"):
+                extra += f" · 取景 z{ck['keys'][0]['z']:.2f} · 重瞄 {len(ck['keys']) - 1}"
             rows.append(f"| {s['id']} | {s['seg']} | {s['f0'] / FPS:.1f}–{s['f1'] / FPS:.1f}s | {s['prim']} | {'声明' if p['explicit'] else '推断'} | {s['page'] + 1}{'↻' if s['pageTurn'] else ''} | {s['title']} | {extra} |")
         md = [
             f"# V2 编译报告 · `{self.ep.name}` · {self.aspect} · {self.world}",
@@ -847,6 +1420,8 @@ class Compiler:
             f"- 原语时长占比：{', '.join(f'{k} {v:.0%}' for k, v in sorted(self.share.items(), key=lambda x: -x[1]))}",
             f"- 高潮原语：{', '.join(f'{a} {b}@{c}s' for a, b, c in self.climax) or '无'} · 证物入场轮换：{' → '.join(v for _, v in self.ev_variants) or '无'}",
             f"- WebGL 画布同帧峰值 {self.canvas_peak}/{SPEC['maxCanvas']} · 句级音效 {len(plan['sfx'])} 个（冷却 {SPEC['sfx']['cooldown']}f）· 冲击帧 {len(plan['impacts'])}",
+            f"- P1 素材：L1 上屏 {plan['assets']['l1']}/{plan['assets']['clips']}（{plan['assets']['ratio']:.0%}）· 挂件 {sum(1 for s in plan['stations'] if s['d'].get('exhibit'))} 站"
+            f" · 仅进 L0 墙 {plan['assets'].get('wall_only') or '无'} · 未上屏 {[n for n in plan['assets']['unused'] if n not in (plan['assets'].get('wall_only') or [])] or '无'}",
             f"- 门禁：**{len(self.errors)} ERROR · {len(self.warns)} WARN**",
             "",
             *rows,
@@ -856,6 +1431,9 @@ class Compiler:
             "",
             "## WARN",
             *([f"- {w}" for w in self.warns] or ["- 无"]),
+            "",
+            "## 挂件拒配（实体防张冠李戴 / 冷却，供交叉审计）",
+            *([f"- {r}" for r in getattr(self, "exhibit_rejects", [])] or ["- 无"]),
             "",
         ]
         return "\n".join(md)
@@ -880,7 +1458,7 @@ def main():
     rep = c.report(plan, pre)
     (out.parent / (out.stem.replace("v2_plan", "v2_report") + ".md")).write_text(rep, encoding="utf-8")
     print(f"[v2_compile] {c.ep.name} · {c.aspect} · {c.world} · stations {len(plan['stations'])} · pages {plan['stations'][-1]['page'] + 1} · "
-          f"canvas peak {c.canvas_peak} · sfx {len(plan['sfx'])} · {len(c.errors)} ERROR · {len(c.warns)} WARN → {out.relative_to(ROOT)}")
+          f"canvas peak {c.canvas_peak} · sfx {len(plan['sfx'])} · {len(c.errors)} ERROR · {len(c.warns)} WARN → {out.relative_to(ROOT) if out.is_relative_to(ROOT) else out}")
     for e in c.errors:
         print("[v2_compile] ERROR:", e)
     for w in c.warns[:40]:

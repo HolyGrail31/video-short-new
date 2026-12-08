@@ -1,0 +1,322 @@
+"""V2 帧级饱满度 / 动态密度门禁（P0）   pipeline/v2_frame_gate.py
+
+计划层（0 渲染：与 v2_compile.py 同一套 L1 几何 l1_geom + 摄影机 cam_at 逐帧复算；旧 plan 也能评）
+  G-FILL    L1 主体包围盒（不含 L0 素材墙 / 网格 / 暗角 / 图钉连线）在安全区占比 < fillMin 的采样帧 ≤ fillMaxShare
+  G-OBJECT  纯文字站点（没有宽 ≥ objMinW × 内容宽的图片）时长占比 ≤ textOnlyMaxShare
+  G-WAIT    纯文字站点"到站后只有标题、首条内容还没落座"的空等时长占比 ≤ waitMaxShare
+  G-BEAT    相邻两次视觉事件（到站 / 条目落座 / 荧光笔 / 印章 / 推镜 / 炸开聚拢 / 挂件入场 / 有效镜头重瞄）间隔 ≤ beatMaxGapSec
+  G-ASSET   clips/ 素材以 L1 身份上屏比例 ≥ assetMin（只进 L0 背景墙不算）
+像素层（--video 成片或分块 MP4；--stills 关闭 L0 渲染的静帧目录）
+  G-STILL   安全区内相邻采样帧差 < stillDiff 的最长连续静止 ≤ stillMaxSec
+  G-DETAIL  安全区边缘密度均值 ≥ edgeMin
+  G-FILL-PX 画面无 L0 时（旧版成片 / --stills）主体包围盒 < fillMin 的帧 ≤ fillMaxShare；全片恒定不变的格子（水印 / 暗角）先剔除
+  G-FONT    导出分辨率低于合成分辨率时提示有效字号（WARN）
+
+用法：
+  python pipeline/v2_frame_gate.py --plan work/1208_复盘/v2_plan.json [--video work/1208_复盘/1208_复盘.mp4] [--strict]
+  python pipeline/v2_frame_gate.py --video work/1207_复盘/1207_复盘.mp4 --aspect 16:9          # 只评像素层
+  python pipeline/v2_frame_gate.py --stills <dir_of_png> --aspect 16:9                            # L0 关闭静帧的 G-FILL-PX
+"""
+import argparse
+import hashlib
+import json
+import math
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "pipeline"))
+from v2_compile import SPEC, FPS, TEXT_PRIMS, content_box, l1_geom, cam_at, overlap, exhibit_rect  # noqa: E402
+
+G = SPEC["frameGate"]
+BIN = ROOT / "studio" / "node_modules" / "@remotion" / "compositor-win32-x64-msvc"
+FFMPEG = str(BIN / "ffmpeg.exe") if (BIN / "ffmpeg.exe").is_file() else "ffmpeg"
+FFPROBE = str(BIN / "ffprobe.exe") if (BIN / "ffprobe.exe").is_file() else "ffprobe"
+SW, SH = 192, 108  # 像素层统一缩略尺寸（16:9）；竖屏按比例换算
+
+
+class Gate:
+    def __init__(self):
+        self.rows = []  # (id, metric, value, threshold, verdict)
+
+    def add(self, gid, desc, val, thr, ok, warn_only=False):
+        self.rows.append((gid, desc, val, thr, "PASS" if ok else ("WARN" if warn_only else "FAIL")))
+
+    @property
+    def failed(self):
+        return [r for r in self.rows if r[4] == "FAIL"]
+
+
+# ───────────── 计划层 ─────────────
+def world_box(s, A, v):
+    from v2_compile import PAD
+    box, foci, els = l1_geom(s, A, v)
+    ox, oy = s["rect"]["x"] + PAD, s["rect"]["y"] + PAD
+    return (ox + box[0], oy + box[1], box[2], box[3]), [((ox + r[0], oy + r[1], r[2], r[3]), fo) for r, fo in els]
+
+
+def plan_gates(plan, ep_dir, gate, detail):
+    from v2_compile import PROP_PRIMS
+    A = SPEC["aspects"][plan["aspect"]]
+    st, total = plan["stations"], plan["durationInFrames"]
+    v = int(plan.get("primsV") or 1)
+    sx, sy, sw, sh = A["safe"]["x"], A["safe"]["y"], A["safe"]["w"], A["safe"]["h"]
+    safe = (sx, sy, sw, sh)
+    geo = [world_box(s, A, v) for s in st]
+    # G-FILL：L1 实际元素矩形并集面积 / 安全区（栅格化，按 f_on 只算已上屏元素；外接框只作参考）
+    gx = int(G.get("coverGrid", 80))
+    gy = max(1, round(gx * sh / sw))
+    cw_, ch_ = sw / gx, sh / gy
+    step = max(1, int(G["sampleSec"] * FPS))
+    low, n, per, covs, bb_low, transit = 0, 0, {}, [], 0, 0
+    for f in range(0, total, step):
+        cx, cy, z, i, pi = cam_at(f, st)
+        if pi is not None:  # 甩镜过场（0.6s / 翻页 1.1s）新旧两站都在运动中，不计饱满度，单独报数
+            transit += 1
+            continue
+        grid = bytearray(gx * gy)
+        bb_area = 0.0
+        for k in [i] + ([pi] if pi is not None else []):
+            b = geo[k][0]
+            bb_area += overlap((sx + sw / 2 + (b[0] - cx) * z, sy + sh / 2 + (b[1] - cy) * z, b[2] * z, b[3] * z), safe)
+            for r, fo in geo[k][1]:
+                if f < fo:
+                    continue
+                x0, y0 = (r[0] - cx) * z + sw / 2, (r[1] - cy) * z + sh / 2
+                x1, y1 = x0 + r[2] * z, y0 + r[3] * z
+                c0, c1 = max(0, int(x0 / cw_ + 0.5)), min(gx, int(x1 / cw_ + 0.5))
+                r0, r1 = max(0, int(y0 / ch_ + 0.5)), min(gy, int(y1 / ch_ + 0.5))
+                for yy in range(r0, r1):
+                    grid[yy * gx + c0: yy * gx + c1] = b"\x01" * max(0, c1 - c0)
+        cov = sum(grid) / (gx * gy)
+        covs.append(cov)
+        n += 1
+        if bb_area / (sw * sh) < G["fillMin"]:
+            bb_low += 1
+        if cov < G["coverMin"]:
+            low += 1
+            per.setdefault(st[i]["id"] + ":" + st[i]["prim"], []).append(round(cov, 2))
+    share = low / max(1, n)
+    gate.add("G-FILL", f"L1 元素面积覆盖 <{G['coverMin']:.0%} 安全区的采样帧占比（{n} 帧 / {G['sampleSec']}s，L0 墙不计）", f"{share:.0%}", f"≤{G['fillMaxShare']:.0%}", share <= G["fillMaxShare"])
+    detail["cover_median"] = round(sorted(covs)[len(covs) // 2], 2) if covs else None
+    detail["transit_frames_excluded"] = transit
+    detail["cover_mean"] = round(sum(covs) / max(1, len(covs)), 2)
+    detail["bbox_low_share(参考·旧口径)"] = f"{bb_low / max(1, n):.0%}"
+    detail["cover_low_stations"] = {k: (len(x), min(x)) for k, x in sorted(per.items(), key=lambda q: -len(q[1]))}
+    # G-OBJECT / G-WAIT：有图（主图 / 挂件宽 ≥ objMinW × 内容宽）或 P2 实物道具原语（primsV≥2）才不算"纯文字"
+    text_only, wait, why, no_img = 0, 0, [], 0
+    for s in st:
+        d, dur = s["d"], s["f1"] - s["f0"]
+        cw = content_box(A, False)[0]
+        img = False
+        if s["prim"] in ("evidence", "burst"):
+            img = True
+        elif s["prim"] == "mood":
+            img = l1_geom(s, A, v)[0][2] >= G["objMinW"] * cw
+        if not img and d.get("exhibit") and s["prim"] in TEXT_PRIMS:
+            img = exhibit_rect(A, d["exhibit"]["size"])[2] >= G["objMinW"] * cw
+        if not img:
+            no_img += dur
+        prop = v >= 2 and s["prim"] in PROP_PRIMS
+        if not img and not prop:
+            text_only += dur
+            why.append(f"{s['id']}:{s['prim']}")
+            fs = [it["f"] for k_ in ("items", "rows") for it in (d.get(k_) or [])] + [d[k_]["f"] for k_ in ("left", "stamp") if d.get(k_)]
+            t1 = s["t1"] if s["f0"] else 0
+            first = min(fs) if fs else s["f1"]
+            wait += max(0, min(first, s["f1"]) - t1)
+    gate.add("G-OBJECT", "纯文字站点（无图且非实物道具）时长占比", f"{text_only / total:.0%}", f"≤{G['textOnlyMaxShare']:.0%}", text_only / total <= G["textOnlyMaxShare"])
+    wmax = G.get("waitMaxShare", 0.10)
+    gate.add("G-WAIT", "纯文字站点到站后只有标题的空等占比", f"{wait / total:.0%}", f"≤{wmax:.0%}", wait / total <= wmax)
+    detail["text_only"] = why
+    detail["no_image_share(参考)"] = f"{no_img / total:.0%}"
+    # G-BEAT
+    ev = []
+    for k, s in enumerate(st):
+        d = s["d"]
+        ev.append((s["t1"] if k else 0, s["id"], "到站"))
+        for key in ("items", "rows", "marks", "notes"):
+            ev += [(it["f"], s["id"], key) for it in d.get(key) or []]
+        for key in ("left", "right", "diff", "stamp", "exhibit"):
+            if d.get(key):
+                ev.append((d[key]["f"], s["id"], key))
+        if d.get("push"):
+            ev += [(d["push"]["at"], s["id"], "推镜"), (d["push"]["release"], s["id"], "收镜")]
+        if s["prim"] == "burst":
+            ev += [(d["boom"], s["id"], "炸开"), (d["gather"], s["id"], "聚拢"), (d["gather"] + SPEC["burst"]["gatherDur"], s["id"], "定格")]
+        keys = (s.get("cam") or {}).get("keys") or []
+        for a, b in zip(keys, keys[1:]):
+            if abs(b["cx"] - a["cx"]) * b["z"] >= G["beatMinPx"] or abs(b["cy"] - a["cy"]) * b["z"] >= G["beatMinPx"] or abs(b["z"] - a["z"]) / a["z"] >= G["beatMinZoom"]:
+                ev.append((b["f"], s["id"], "重瞄"))
+    ev = sorted(set(e for e in ev if 0 <= e[0] <= total)) + [(total, "END", "片尾")]
+    gaps = sorted(((b[0] - a[0], a[1], a[0]) for a, b in zip(ev, ev[1:])), reverse=True)
+    worst = gaps[0][0] / FPS if gaps else 0
+    gate.add("G-BEAT", "相邻视觉事件最大间隔", f"{worst:.1f}s", f"≤{G['beatMaxGapSec']}s", worst <= G["beatMaxGapSec"])
+    over = [g for g in gaps if g[0] / FPS > G["beatMaxGapSec"]]
+    detail["beat_over"] = f"{len(over)} 处超限；最差: " + ", ".join(f"{sid}@{f0 / FPS:.1f}s 空 {g / FPS:.1f}s" for g, sid, f0 in over[:6])
+    # G-ASSET
+    m = {}
+    clips = ep_dir / "clips"
+    names = sorted(p.name for p in clips.iterdir() if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp")) if clips.is_dir() else []
+    for nme in names:
+        m[hashlib.md5(str((clips / nme).resolve()).encode("utf-8")).hexdigest()[:8]] = nme
+    used = set()
+    for s in st:
+        d = s["d"]
+        for im in (d.get("imgs") or []) + [x for x in (d.get("img"), d.get("exhibit")) if x]:
+            if Path(im["src"]).stem in m:
+                used.add(m[Path(im["src"]).stem])
+    ratio = len(used) / max(1, len(names))
+    gate.add("G-ASSET", f"素材 L1 上屏 {len(used)}/{len(names)}", f"{ratio:.0%}", f"≥{G['assetMin']:.0%}", ratio >= G["assetMin"])
+    detail["asset_unused"] = [x for x in names if x not in used]
+
+
+# ───────────── 像素层 ─────────────
+def read_video(path, step):
+    from PIL import Image
+    r = subprocess.run([FFPROBE, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", str(path)], capture_output=True, text=True)
+    vw, vh = [int(x) for x in r.stdout.strip().split(",")[:2]]
+    w, h = (SW, SH) if vw >= vh else (SH, int(SH * vh / vw))
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="v2gate_") as td:  # Remotion 自带 ffmpeg 精简版没有 rawvideo / fps 滤镜：-r 输出抽帧 + PNG 序列
+        p = subprocess.run([FFMPEG, "-v", "error", "-i", str(path), "-an", "-r", f"{1 / step:g}", "-vf", f"scale={w}:{h}", str(Path(td) / "%05d.png")], capture_output=True)
+        if p.returncode:
+            raise SystemExit(f"[frame_gate] ffmpeg 失败: {p.stderr[:300]}")
+        out = []
+        for f in sorted(Path(td).glob("*.png")):
+            with Image.open(f) as im:
+                out.append(im.convert("L").copy())
+    return out, (vw, vh)
+
+
+def safe_crop(im, A):
+    w, h = im.size
+    x0, y0 = int(A["safe"]["x"] / A["w"] * w), int(A["safe"]["y"] / A["h"] * h)
+    x1, y1 = int((A["safe"]["x"] + A["safe"]["w"]) / A["w"] * w), int((A["safe"]["y"] + A["safe"]["h"]) / A["h"] * h)
+    return im.crop((x0, y0, x1, y1))
+
+
+def cells(im, n=12):
+    from PIL import ImageStat
+    w, h = im.size
+    cw, ch = w / n, h / max(1, round(n * h / w))
+    rows = max(1, round(n * h / w))
+    return [[ImageStat.Stat(im.crop((int(x * cw), int(y * ch), int((x + 1) * cw), int((y + 1) * ch)))).stddev[0] >= 6 for x in range(n)] for y in range(rows)], rows
+
+
+def pixel_gates(frames, A, step, gate, detail, l0_off, video_wh=None):
+    from PIL import ImageChops, ImageFilter, ImageStat
+    crops = [safe_crop(f, A) for f in frames]
+    if len(crops) >= 2:
+        diffs = [ImageStat.Stat(ImageChops.difference(a, b)).mean[0] for a, b in zip(crops, crops[1:])]
+        run = best = 0
+        at = 0
+        for i, d in enumerate(diffs):
+            run = run + 1 if d < G["stillDiff"] else 0
+            if run > best:
+                best, at = run, i - run + 1
+        gate.add("G-STILL", "安全区最长连续静止", f"{best * step:.1f}s", f"≤{G['stillMaxSec']}s", best * step <= G["stillMaxSec"])
+        detail["still_at"] = f"{at * step:.1f}s 起；静止段(>{G['stillMaxSec']}s) {sum(1 for _ in _runs(diffs, G['stillDiff'], G['stillMaxSec'] / step))} 处"
+    eds = []
+    for c in crops:
+        e = c.filter(ImageFilter.FIND_EDGES)
+        eds.append(sum(1 for v in e.getdata() if v > 40) / (c.size[0] * c.size[1]))
+    me = sum(eds) / max(1, len(eds))
+    gate.add("G-DETAIL", "安全区边缘细节密度均值", f"{me:.3f}", f"≥{G['edgeMin']}", me >= G["edgeMin"])
+    if l0_off:
+        grids = [cells(c) for c in crops]
+        rows = grids[0][1]
+        const = [[False] * 12 for _ in range(rows)]
+        if len(crops) >= 8:  # 全片恒定格（水印 / 暗角 / 固定装饰）剔除
+            for y in range(rows):
+                for x in range(12):
+                    vals = [ImageStat.Stat(c.crop((int(x * c.size[0] / 12), int(y * c.size[1] / rows), int((x + 1) * c.size[0] / 12), int((y + 1) * c.size[1] / rows)))).mean[0] for c in crops]
+                    mu = sum(vals) / len(vals)
+                    const[y][x] = all(g[0][y][x] for g in grids) and (sum((v - mu) ** 2 for v in vals) / len(vals)) ** 0.5 < 2
+        ratios = []
+        for g, _ in grids:
+            pts = [(x, y) for y in range(rows) for x in range(12) if g[y][x] and not const[y][x]]
+            if not pts:
+                ratios.append(0.0)
+                continue
+            xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+            ratios.append((max(xs) - min(xs) + 1) * (max(ys) - min(ys) + 1) / (12 * rows))
+        low = sum(1 for r in ratios if r < G["fillMin"]) / max(1, len(ratios))
+        gate.add("G-FILL-PX", f"像素主体包围盒 <{G['fillMin']:.0%} 的帧占比（{len(ratios)} 帧）", f"{low:.0%}", f"≤{G['fillMaxShare']:.0%}", low <= G["fillMaxShare"])
+        detail["fill_px_median"] = round(sorted(ratios)[len(ratios) // 2], 2) if ratios else None
+    if video_wh and video_wh[0] < A["w"]:
+        k = video_wh[0] / A["w"]
+        gate.add("G-FONT", f"导出 {video_wh[0]}×{video_wh[1]} < 合成 {A['w']}×{A['h']}：有效字号 ×{k:.2f}（{A['minFont']}px → {A['minFont'] * k:.0f}px）", f"×{k:.2f}", "×1.00", False, warn_only=True)
+
+
+def _runs(diffs, thr, min_len):
+    run = 0
+    for d in diffs + [thr + 1]:
+        if d < thr:
+            run += 1
+        else:
+            if run > min_len:
+                yield run
+            run = 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description="V2 帧级饱满度 / 动态密度门禁")
+    ap.add_argument("--plan")
+    ap.add_argument("--video")
+    ap.add_argument("--stills")
+    ap.add_argument("--aspect", default=None)
+    ap.add_argument("--l0-off", action="store_true", help="视频画面没有 L0 素材墙（旧版成片 / 门禁模式渲染）时打开 G-FILL-PX")
+    ap.add_argument("--chroma", action="store_true", help="--stills 为 gate:true 绿底渲染时，按非绿像素算真实面积覆盖")
+    ap.add_argument("--json", default=None)
+    ap.add_argument("--strict", action="store_true")
+    a = ap.parse_args()
+    gate, detail = Gate(), {}
+    plan = None
+    if a.plan:
+        pp = (ROOT / a.plan) if not Path(a.plan).is_absolute() else Path(a.plan)
+        plan = json.loads(pp.read_text(encoding="utf-8"))
+        plan_gates(plan, pp.parent, gate, detail)
+    aspect = a.aspect or (plan or {}).get("aspect") or "16:9"
+    A = SPEC["aspects"][aspect]
+    if a.video:
+        vp = (ROOT / a.video) if not Path(a.video).is_absolute() else Path(a.video)
+        frames, wh = read_video(vp, G["sampleSec"])
+        l0_off = a.l0_off or (plan is not None and not plan.get("wall"))
+        pixel_gates(frames, A, G["sampleSec"], gate, detail, l0_off, wh)
+        detail["video_frames"] = len(frames)
+    if a.stills:
+        from PIL import Image
+        fs = sorted(Path(a.stills).glob("*.png"))
+        ims = [Image.open(f).convert("L").resize((SW, SH) if A["w"] > A["h"] else (SH, int(SH * A["h"] / A["w"]))) for f in fs]
+        g2 = Gate()
+        pixel_gates(ims, A, 1.0, g2, detail, True)
+        gate.rows += [r for r in g2.rows if r[0] in ("G-FILL-PX", "G-DETAIL")]
+        detail["stills"] = len(ims)
+        if a.chroma:  # gate:true 渲染背景为纯绿 #00FF00：非绿像素 / 安全区 = L1 实际面积覆盖（像素级，最严口径）
+            covs = []
+            for fpath in fs:
+                with Image.open(fpath) as im:
+                    c = safe_crop(im.convert("RGB").resize((384, 216) if A["w"] > A["h"] else (216, int(216 * A["h"] / A["w"]))), A)
+                px = c.getdata()
+                bg = sum(1 for r_, g_, b_ in px if g_ > 150 and r_ < 110 and b_ < 110 and g_ - max(r_, b_) > 90)
+                covs.append(1 - bg / (c.size[0] * c.size[1]))
+            low = sum(1 for x in covs if x < G["coverMin"]) / max(1, len(covs))
+            gate.add("G-COVER-PX", f"像素面积覆盖 <{G['coverMin']:.0%} 的静帧占比（{len(covs)} 帧）", f"{low:.0%}", f"≤{G['fillMaxShare']:.0%}", low <= G["fillMaxShare"])
+            detail["cover_px"] = {Path(x).stem: round(c_, 2) for x, c_ in zip(fs, covs)}
+    tag = (plan or {}).get("episode") or Path(a.video or a.stills or "").name
+    print(f"[frame_gate] {tag} · {aspect}")
+    for gid, desc, val, thr, v in gate.rows:
+        print(f"  {v:4s}  {gid:9s} {val:>7s}  阈值 {thr:<6s}  {desc}")
+    for k, v in detail.items():
+        print(f"  · {k}: {v}")
+    nf = len(gate.failed)
+    print(f"[frame_gate] {'FAIL' if nf else 'PASS'} · {nf} 项不合格 / {len(gate.rows)} 项")
+    if a.json:
+        Path(a.json).write_text(json.dumps({"rows": gate.rows, "detail": detail}, ensure_ascii=False, indent=1), encoding="utf-8")
+    sys.exit(1 if (a.strict and nf) else 0)
+
+
+if __name__ == "__main__":
+    main()

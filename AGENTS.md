@@ -143,3 +143,24 @@
 - **代码**：`studio/src/v2/`（`Episode.tsx` 合成 `V2Episode`、`Prims.tsx` 原语、`Lens.ts` 自研证物透镜着色器、`theme.ts`、`world.ts`）、`pipeline/v2_compile.py`（编译 + 门禁）、`pipeline/v2_render.py`（分块渲染 + 闭合校验 + 证物黑屏抽检）。
 - **验收门禁**：`python pipeline/v2_compile.py --episode work/<期号> --strict`（0 ERROR）→ `python pipeline/v2_render.py --plan work/<期号>/v2_plan.json --plan-only`（分块闭合 PASS）→ `cd studio && npx tsc --noEmit`。
 - **红线照旧**：证物图全程源图完整绘制，推镜前先完整展示全貌 ≥20f（门禁）；不切配音 WAV；不在剪映里加转场。
+
+
+### V2.1 P0 + P1（2026-12-08 夜）：帧级饱满度门禁 + 镜头取景 / L0 素材墙 / mood 出血 / 素材预算
+- **P0 门禁** `python pipeline/v2_frame_gate.py --plan work/<期号>/v2_plan.json [--video <成片或分块.mp4>] [--strict]`：计划层 G-FILL（L1 主体 <40% 安全区帧 ≤5%，L0 墙不计）/ G-OBJECT（纯文字站点 ≤20%）/ G-WAIT（只有标题的空等 ≤10%）/ G-BEAT（相邻视觉事件 ≤2.0s）/ G-ASSET（素材 L1 上屏 ≥95%）；像素层 G-STILL（最长静止 ≤2.5s）/ G-DETAIL（边缘密度 ≥0.10）/ G-FILL-PX（仅无 L0 画面：旧成片或 `gate:true` 渲染）/ G-FONT（导出分辨率低于 1920 时提示）。阈值在 `v2_spec.json → frameGate`。
+- **P1 镜头取景**：`v2_compile.py` 给每站写 `cam.keys`（到站把 L1 包围盒推进安全区 ≤1.5×；口播条目 / 字幕句首重瞄，空档自动补拍）；前端 `Episode.tsx holdAt / cameraAt` 与编译器 `hold_at / cam_at` 同一结构。证物 / 爆炸站只做原地 ±1.2% 推拉（不平移，交互区与红线 4 门禁照旧）。
+- **P1 L0 视差素材墙**：`plan.wall` = 每页素材池；深色主题 亮度 14% + 5px 模糊，浅色 7% + 4px 模糊水印；`plan.gate=true` 关掉全部 L0 装饰供像素门禁只量 L1。
+- **P1 mood**：文件名含 实景/实拍、不含信息图关键词、铺满放大 ≤2.0× → 全屏出血慢推（标题压图）；否则图框 = 原图比例，零虚化灰边。
+- **P1 素材预算**：纯文字站点按"文件名 / alignment 口播片段"最长公共子串挂一张证物（横屏右 50% / 竖屏上 36%，整图 contain），未上屏素材优先，相邻 ±1 站用作主图的不挂；挂后放不下（字号或版式 ERROR）自动撤掉。
+- 预览不覆盖正式分镜：`python pipeline/v2_compile.py --episode work/<期号> --out work/<期号>/v2_plan.p1.json --strict`。
+
+### V2.2 P2（2026-12-08 夜）：4 个纯文字原语 → 实物镜头 + 面积覆盖门禁 + 挂件实体绑定
+- **实物镜头**（`Prims.tsx`，几何与 `v2_compile.py` 的 `notes_geom / check_geom / chapter_geom / l1_geom` 同式）：
+  - `notes` 数字碑：到站全部石碑 3D 翻起落座，卡片吃满标题下方高度；未说到的数字显示 `??`（绝不出现假数字），说到即滚定 + 冲击环 + 计量条，焦点碑抬起发光。
+  - `checklist` 信号闸：每条 = 一张票据（红黄绿灯箱 + 文字 + 右侧状态章），到站全部滑入，说到即亮灯 + 扫描光带 + 状态章砸下。
+  - `chapter` 档案封面：卷宗封面铰链翻落，标题逐字砸落，门框循环推进，幽灵页码 + 警戒胶带。
+  - `verdict` 涂黑卷宗：条目到站以涂黑条在场，说到即擦除揭密 + 荧光底，最后盖章。
+  - 顺带：`contrast` / `bars` 也改为到站即在场（左卡 `??`、右卡封条、空槽轨道），说到才揭晓。
+- **G-FILL 改口径**：L1 实际元素矩形并集面积 / 安全区（`coverMin` 35%，栅格 80 列），按 `f_on` 只算已上屏元素，甩镜过场帧不计；外接框口径只作参考。`--stills <dir> --chroma` 配合 `plan.gate=true`（绿底 #00FF00）做像素级面积覆盖。
+- **G-OBJECT**：`primsV≥2` 的 4 个实物镜头原语视为道具，不算纯文字；报告同时给出"无图站点占比（参考）"。
+- **挂件实体绑定**：带个股实体（`STOCK_<名称>_<代码>` + `narrative.entities`，4 字名附 2 字简称）的图只挂到本段点名或话题延续 ≤3 段的站，非直呼其名时还需文字佐证；通用图（实景 / 市场卡 / 指数）只认 alignment 口播强匹配；同一张图挂件与主图间隔 ≥ `exhibit.cooldown`（4）站。拒配明细写入 `v2_report*.md → 挂件拒配`。
+- **mood**：标题底部线性 + 左下椭圆双层暗罩。
