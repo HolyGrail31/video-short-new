@@ -27,6 +27,8 @@ type P = { s: StationData; th: World; A: AspectSpec; f: number };
 export const vlen = (t: string) => Array.from(t || '').reduce((a, ch) => a + (ch.charCodeAt(0) < 0x2e80 ? 0.58 : 1), 0);
 export const fitFont = (t: string, base: number, boxW: number) => Math.min(base, boxW / Math.max(1, vlen(t) * 1.02));
 const PAD = SPEC.pad;
+/** 数字滚定帧数：金融数字怕暂停误读，过渡压到 ~0.23s（v2_spec.rollFrames） */
+const ROLL = SPEC.rollFrames;
 const X = SPEC.exhibit;
 const TEXT_PRIMS = ['chapter', 'notes', 'checklist', 'verdict', 'contrast', 'bars', 'flow'];
 const hasExhibit = (s: StationData) => !!s.d?.exhibit && TEXT_PRIMS.includes(s.prim);
@@ -123,11 +125,12 @@ const Chip: React.FC<{ f: number; at: number; text: string; color: string; size:
   );
 };
 
-// ───────────── 1. chapter 档案封面（P2：铰链翻落的卷宗封面 + 标题逐字砸落 + 门框推进 + 幽灵编号 + 警戒胶带） ─────────────
+// ───────────── 1. chapter 档案封面（P2：铰链翻落的卷宗封面 + 标题逐字砸落 + 门框推进 + 幽灵编号 + 警戒胶带；P2.1：左侧刻度尺 / 顶部档案抬头 / 底部编号条 + 条码，胶带收进画内） ─────────────
 export const chapterGeom = (A: AspectSpec, title: string, w: number, h: number) => {
   const tf = fitFont(title || '', A.type.hero * 1.1, w - 112);
   return { tf, ty: h * 0.38 - tf / 2 };
 };
+const BARS = [3, 1, 2, 1, 4, 1, 1, 3, 2, 1, 3, 1, 2, 4, 1, 2, 1, 1, 3, 1, 2, 2, 1, 4, 1, 3, 1, 2, 1, 1, 3, 2];
 const Chapter: React.FC<P> = (p) => {
   const { s, th, A, f } = p;
   const { w, h } = contentBox(s, A, true);
@@ -144,16 +147,44 @@ const Chapter: React.FC<P> = (p) => {
   const life = clamp01((f - t1) / Math.max(1, s.f1 - t1));
   const line = ramp(f, done - 2, 16);
   const sweep = ramp(f, done, 28, Easing.inOut(Easing.cubic));
+  const deco = ramp(f, t1 - 4, 16);
+  const stripH = 64;
+  const rulerTop = 90;
+  const rulerBot = h - stripH - 150;
+  const ticks = Math.max(0, Math.floor((rulerBot - rulerTop) / 18));
+  const tapeW = Math.min(440, w * 0.3);
   return (
     <div style={{ position: 'absolute', inset: 0, fontFamily: th.sans, perspective: 1800 }}>
       <div style={{ position: 'absolute', inset: 0, transformOrigin: '50% 0%', transform: `rotateX(${(lerp(-72, 0, hinge) + sway(f, 1, 0.8)).toFixed(3)}deg) rotateY(${sway(f, 2, 1.2).toFixed(3)}deg)`, opacity: clamp01(hinge * 2) }}>
         <div style={{ position: 'absolute', inset: 0, borderRadius: 18, overflow: 'hidden', background: `linear-gradient(135deg, ${th.card} 0%, ${th.bg1} 100%)`, border: `2px solid ${th.cardLine}`, boxShadow: `0 40px 90px ${th.shadow}` }}>
+          {/* 稿纸横线 */}
+          <div style={{ position: 'absolute', inset: 0, backgroundImage: `repeating-linear-gradient(180deg, transparent 0 46px, ${th.cardLine} 46px 48px)`, opacity: 0.55 }} />
           {[0, 1, 2].map((j) => {
             const ph = (Math.max(0, f - e) / 54 + j / 3) % 1;
-            return <div key={j} style={{ position: 'absolute', left: w * 0.1, top: h * 0.14, width: w * 0.8, height: h * 0.72, border: `3px solid ${th.accent}`, borderRadius: 14, opacity: f >= e ? (1 - ph) * 0.26 : 0, transform: `scale(${(0.35 + ph * 1.5).toFixed(4)})` }} />;
+            return <div key={j} style={{ position: 'absolute', left: w * 0.1, top: h * 0.14, width: w * 0.8, height: h * 0.72, border: `4px solid ${th.accent}`, borderRadius: 14, opacity: f >= e ? (1 - ph) * 0.45 : 0, transform: `scale(${(0.35 + ph * 1.5).toFixed(4)})` }} />;
           })}
-          <div style={{ ...nowrap, position: 'absolute', right: 40 + life * 70, bottom: -h * 0.12, fontFamily: th.mono, fontWeight: 900, fontSize: h * 0.9, color: 'transparent', WebkitTextStroke: `3px ${th.accent}`, opacity: 0.15 }}>{no}</div>
-          <div style={{ position: 'absolute', left: -110, bottom: 46, width: 520, height: 50, transform: `rotate(-22deg) translateX(${lerp(-300, 0, ramp(f, t1 - 4, 14)).toFixed(1)}px)`, background: `repeating-linear-gradient(45deg, ${th.accent} 0 22px, ${th.bg0} 22px 44px)`, opacity: 0.8, boxShadow: `0 6px 14px ${th.shadow}` }} />
+          <div style={{ ...nowrap, position: 'absolute', right: 40 + life * 70, bottom: -h * 0.12, fontFamily: th.mono, fontWeight: 900, fontSize: h * 0.9, color: 'transparent', WebkitTextStroke: `4px ${th.accent}`, opacity: 0.3 }}>{no}</div>
+          {/* 左侧刻度尺 */}
+          <div style={{ position: 'absolute', left: 14, top: rulerTop, width: 30, height: rulerBot - rulerTop, opacity: deco * 0.8 }}>
+            {Array.from({ length: ticks + 1 }).map((_, k) => (
+              <div key={k} style={{ position: 'absolute', left: 0, top: k * 18, width: k % 5 === 0 ? 24 : 12, height: 2, background: th.ink, opacity: k % 5 === 0 ? 0.75 : 0.4 }} />
+            ))}
+          </div>
+          {/* 顶部档案抬头 */}
+          <div style={{ ...nowrap, position: 'absolute', right: 40, top: 22, fontFamily: th.mono, fontSize: A.type.label, letterSpacing: '0.24em', color: th.inkDim, opacity: deco }}>{`INVESTIGATION FILE · VOL.${no}`}</div>
+          <div style={{ position: 'absolute', right: 40, top: 22 + A.type.label * 1.5, width: Math.min(420, w * 0.3) * deco, height: 3, background: th.accent }} />
+          {/* 警戒胶带：收进画内（左下，编号条之上） */}
+          <div style={{ position: 'absolute', left: 56, bottom: stripH + 34, width: tapeW, height: 44, transform: `rotate(-3deg) translateX(${lerp(-tapeW - 120, 0, ramp(f, t1 - 4, 14)).toFixed(1)}px)`, background: `repeating-linear-gradient(45deg, ${th.accent} 0 22px, ${th.bg0} 22px 44px)`, opacity: 0.85, borderRadius: 3, boxShadow: `0 6px 14px ${th.shadow}` }} />
+          {/* 底部编号条 + 条码 + 刻度 */}
+          <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: stripH, borderTop: `2px solid ${th.cardLine}`, background: th.dark ? 'rgba(0,0,0,0.28)' : 'rgba(0,0,0,0.04)', opacity: deco }}>
+            {Array.from({ length: Math.floor(w / 24) }).map((_, k) => (
+              <div key={k} style={{ position: 'absolute', left: k * 24, top: 0, width: 2, height: k % 4 === 0 ? 14 : 7, background: th.ink, opacity: 0.45 }} />
+            ))}
+            <div style={{ ...nowrap, position: 'absolute', left: 56, top: 22, fontFamily: th.mono, fontSize: A.type.label, letterSpacing: '0.2em', color: th.ink, opacity: 0.8 }}>{`FILE NO. ${s.seg.replace('seg_', '')}-${no} · ${s.kicker || 'CASE'}`}</div>
+            <div style={{ position: 'absolute', right: 40, top: 16, height: stripH - 26, display: 'flex', gap: 3 }}>
+              {BARS.map((b, k) => <div key={k} style={{ width: b * 2, height: '100%', background: th.ink, opacity: 0.85 }} />)}
+            </div>
+          </div>
           {sweep > 0 && sweep < 1 ? <div style={{ position: 'absolute', top: '-20%', height: '140%', width: '18%', left: `${lerp(-25, 115, sweep).toFixed(2)}%`, transform: 'rotate(12deg)', background: 'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.12) 50%, rgba(255,255,255,0) 100%)' }} /> : null}
         </div>
         <div style={{ ...nowrap, position: 'absolute', left: 56, top: ty - A.type.label * 2.4, fontFamily: th.mono, fontSize: A.type.label, letterSpacing: '0.3em', color: th.accent, opacity: ramp(f, e, 10) }}>{`CASE · ${no}${s.kicker ? ' · ' + s.kicker : ''}`}</div>
@@ -167,7 +198,7 @@ const Chapter: React.FC<P> = (p) => {
         </div>
         <div style={{ position: 'absolute', left: 56, top: ty + tf * 1.14, height: 10, width: tw * line, background: th.accent, borderRadius: 5, boxShadow: `0 0 18px ${th.accent}` }} />
         {s.sub ? <div style={{ ...nowrap, position: 'absolute', left: 56, top: ty + tf * 1.2 + 34, fontSize: sf, fontWeight: 700, color: th.inkDim, opacity: ramp(f, done + 2, 12), transform: `translateY(${lerp(18, 0, ramp(f, done + 2, 14)).toFixed(2)}px)` }}>{s.sub}</div> : null}
-        {s.d?.stamp ? <Stamp f={f} at={s.d.stamp.f} text={s.d.stamp.text} size={A.type.h2} x={w * 0.76} y={h * 0.16} th={th} /> : null}
+        {s.d?.stamp ? <Stamp f={f} at={s.d.stamp.f} text={s.d.stamp.text} size={A.type.h2} x={w * 0.76} y={h * 0.2} th={th} /> : null}
       </div>
     </div>
   );
@@ -219,7 +250,7 @@ const Notes: React.FC<P> = (p) => {
             <div style={{ ...nowrap, position: 'absolute', left: 28, top: 26, fontFamily: th.mono, fontSize: A.type.label, letterSpacing: '0.2em', color: th.accent }}>{`#${String(i + 1).padStart(2, '0')}`}</div>
             <div style={{ ...nowrap, position: 'absolute', left: 28, top: 26 + A.type.label * 1.6, fontSize: lf, fontWeight: 800, color: on ? th.ink : th.inkDim }}>{it.label}</div>
             {wave > 0 && wave < 1 ? <div style={{ position: 'absolute', left: 28 + 40 - 60 * wave - 20, top: vy + vf * 0.5 - 60 * wave - 20, width: 40 + 120 * wave, height: 40 + 120 * wave, borderRadius: '50%', border: `${(8 * (1 - wave)).toFixed(1)}px solid ${th.accent}`, opacity: 1 - wave }} /> : null}
-            <div style={{ ...nowrap, position: 'absolute', left: 28, top: vy, fontFamily: th.mono, fontVariantNumeric: 'tabular-nums', fontWeight: 900, fontSize: vf, color: on ? th.ink : th.inkDim, opacity: on ? 1 : 0.38, textShadow: a > 0.05 ? `0 0 ${(30 * a).toFixed(1)}px ${th.accent}` : 'none' }}>{on ? rollText(f, it.f, 18, it.value) : scramble(it.value, f)}</div>
+            <div style={{ ...nowrap, position: 'absolute', left: 28, top: vy, fontFamily: th.mono, fontVariantNumeric: 'tabular-nums', fontWeight: 900, fontSize: vf, color: on ? th.ink : th.inkDim, opacity: on ? 1 : 0.38, textShadow: a > 0.05 ? `0 0 ${(30 * a).toFixed(1)}px ${th.accent}` : 'none' }}>{on ? rollText(f, it.f, ROLL, it.value) : scramble(it.value, f)}</div>
             <div style={{ position: 'absolute', left: 28, right: 28, bottom: 28, height: 10, borderRadius: 5, background: th.cardLine }} />
             <div style={{ position: 'absolute', left: 28, bottom: 28, height: 10, width: (G.cw - 56) * meter, borderRadius: 5, background: th.accent, boxShadow: `0 0 14px ${th.accent}` }} />
           </div>
@@ -229,107 +260,238 @@ const Notes: React.FC<P> = (p) => {
   );
 };
 
-// ───────────── 3. contrast 反差暴击 ─────────────
+// ───────────── 3. contrast 拖线揭晓（P3：借 line-carry-transition 的视觉语言——两张卡一到站即在场，右卡封条；
+//   说到真相时一条光束从左卡数值尾部"拖"进右卡数值位，封条撕开、数值 7 帧滚定 + 冲击；VS 徽章居中砸下；几何与 v2_compile.contrast_geom 同式） ─────────────
+export const contrastGeom = (A: AspectSpec, w: number, h: number) => {
+  const side = A.w > A.h;
+  const y0 = headH(A) + 10;
+  const g = side ? 56 : 72;
+  const pw = side ? (w - g) / 2 : w;
+  const ph = side ? (h - y0) * 0.86 : ((h - y0 - g) / 2) * 0.92;
+  const oy = side ? (h - y0 - ph) * 0.5 : Math.max(0, (h - y0 - (2 * ph + g)) * 0.5);
+  const L: Rect = { x: 0, y: y0 + oy, w: pw, h: ph };
+  const R: Rect = side ? { x: pw + g, y: y0 + oy, w: pw, h: ph } : { x: 0, y: y0 + oy + ph + g, w: pw, h: ph };
+  return { side, y0, g, pw, ph, L, R, row: !side && ph < 230 };
+};
 const Contrast: React.FC<P> = (p) => {
   const { s, th, A, f } = p;
   const { w, h } = contentBox(s, A, true);
-  const L = s.d.left;
-  const R = s.d.right;
-  const y0 = headH(A) + 10;
-  const g = 48;
-  const side = !portrait(A);
-  const pw = side ? (w - g) / 2 : w;
-  const cap = A.type.num * 1.15 + A.type.body * 1.1 * 1.6 + 120;
-  const ph = Math.min(cap, side ? h - y0 : (h - y0 - g) / 2);
-  const oy = side ? Math.max(0, (h - y0 - ph) * 0.35) : settleY(A, h, y0 + 2 * ph + g);
-  const rr: Rect = side ? { x: pw + g, y: y0, w: pw, h: ph } : { x: 0, y: y0 + ph + g, w: pw, h: ph };
-  const lk = pop(f, L.f, 12, 160);
-  const t1c = s.f0 ? s.t1 : 0;
-  const lin = pop(f, t1c - 6, 13, 160); // P2：两张卡一到站即在场（左卡数字乱码 / 右卡封条），说到才揭晓
-  const rk = pop(f, R.f, 10, 190);
-  const crack = ramp(f, R.f - 2, 10);
-  const punch = f >= R.f ? 1 + 0.12 * Math.exp(-(f - R.f) / 5) * Math.cos((f - R.f) / 2.2) : 1;
-  const lvf = fitFont(L.value, A.type.num, pw - 64);
-  const rvf = fitFont(R.value, A.type.num * 1.15, pw - 64);
-  const lab = (t: string) => fitFont(t, A.type.body * 1.1, pw - 64);
+  const Ld = s.d.left;
+  const Rd = s.d.right;
+  const G = contrastGeom(A, w, h);
+  const { L, R, pw, ph, side } = G;
+  const t1 = s.f0 ? s.t1 : 0;
+  const lin = pop(f, t1 - 6, 13, 160);
+  const lk = pop(f, Ld.f, 12, 160);
+  const rk = pop(f, Rd.f, 10, 190);
+  const lOn = f >= Ld.f;
+  const rOn = f >= Rd.f;
+  const punch = rOn ? 1 + 0.12 * Math.exp(-(f - Rd.f) / 5) * Math.cos((f - Rd.f) / 2.2) : 1;
+  const row = G.row; // 与 v2_compile.contrast_geom 同式
+  const vcap = (ph - 64 - A.type.body * 1.15 * 1.25) / 1.15;
+  const vw_ = row ? pw * 0.52 - 32 : pw - 64;
+  const lvf = fitFont(Ld.value, row ? Math.min(A.type.num * 1.35, ph * 0.5) : Math.min(A.type.num * 1.35, ph * 0.34, vcap), vw_);
+  const rvf = fitFont(Rd.value, row ? Math.min(A.type.num * 1.55, ph * 0.55) : Math.min(A.type.num * 1.55, ph * 0.38, vcap), vw_);
+  const lab = (t: string) => fitFont(t, A.type.body * 1.15, row ? pw * 0.44 - 32 : pw - 64);
+  const labTop = (t: string) => (row ? (ph - lab(t) * 1.12) / 2 : 30);
+  const valPos = (vf: number): React.CSSProperties => (row ? { right: 32, top: (ph - vf * 1.12) / 2 } : { left: 32, bottom: 34 });
+  // 拖线：左卡数值尾部 → 右卡数值位（横屏向上拱，竖屏向右鼓）
+  const a: Pt = row ? { x: L.x + pw - 18, y: L.y + L.h / 2 } : { x: L.x + 32 + Math.min(vlen(Ld.value) * lvf, pw - 64) + 14, y: L.y + L.h - 34 - lvf * 0.55 };
+  const d_: Pt = row ? { x: R.x + pw - 32 - Math.min(vlen(Rd.value) * rvf, vw_) - 16, y: R.y + R.h / 2 } : { x: R.x + 22, y: R.y + R.h - 34 - rvf * 0.55 };
+  const b: Pt = row ? { x: a.x + 24, y: lerp(a.y, d_.y, 0.4) } : side ? { x: lerp(a.x, d_.x, 0.35), y: a.y - ph * 0.42 } : { x: a.x + pw * 0.3, y: lerp(a.y, d_.y, 0.35) };
+  const c: Pt = row ? { x: d_.x - 40, y: lerp(a.y, d_.y, 0.78) } : side ? { x: lerp(a.x, d_.x, 0.7), y: d_.y - ph * 0.42 } : { x: d_.x + pw * 0.45, y: lerp(a.y, d_.y, 0.7) };
+  const path = `M ${a.x} ${a.y} C ${b.x} ${b.y} ${c.x} ${c.y} ${d_.x} ${d_.y}`;
+  const carry = ramp(f, Rd.f - 12, 12, Easing.in(Easing.quad));
+  const head = carry > 0 && carry < 1 ? bez(a, b, c, d_, carry) : null;
+  const vs = bez(a, b, c, d_, 0.5);
+  const vd = Math.min(104, Math.max(72, G.g * 1.6));
+  const vsK = slam(f, Rd.f);
+  const tear = ramp(f, Rd.f - 2, 12, Easing.out(Easing.cubic));
+  const ghost = (txt: string, col: string) => <div style={{ ...nowrap, position: 'absolute', right: 14, top: -ph * 0.08, fontFamily: th.mono, fontWeight: 900, fontSize: ph * 0.62, color: 'transparent', WebkitTextStroke: `2px ${col}`, opacity: 0.12 }}>{txt}</div>;
   return (
-    <div style={{ position: 'absolute', inset: 0, fontFamily: th.sans }}>
+    <div style={{ position: 'absolute', inset: 0, fontFamily: th.sans, perspective: 1600 }}>
       <Head {...p} />
-      <div style={{ position: 'absolute', inset: 0, transform: `translateY(${oy.toFixed(1)}px)` }}>
-      <Card th={th} r={{ x: 0, y: y0, w: pw, h: ph }} style={{ opacity: clamp01(lin * 1.4) * (f >= L.f ? 1 : 0.6), transform: `translateY(${lerp(30, 0, lin).toFixed(2)}px) scale(${(f >= L.f ? lerp(1.06, 1, lk) : 1).toFixed(4)})` }}>
-        <div style={{ ...nowrap, position: 'absolute', left: 32, top: 26, fontSize: lab(L.label), fontWeight: 800, color: th.inkDim }}>{L.label}</div>
-        <div style={{ ...nowrap, position: 'absolute', left: 32, bottom: 30, fontFamily: th.mono, fontWeight: 900, fontSize: lvf, color: th.ink, opacity: 0.86 }}>{f >= L.f ? L.value : scramble(L.value, f)}</div>
-      </Card>
-      {f < R.f - 2 ? (
-        <Card th={th} r={rr} style={{ opacity: clamp01(lin * 1.4) * 0.7, transform: `translateY(${lerp(30, 0, lin).toFixed(2)}px)` }}>
-          <div style={{ position: 'absolute', inset: 10, borderRadius: 10, border: `3px dashed ${th.danger}`, opacity: 0.6 }} />
-          <div style={{ position: 'absolute', left: -20, right: -20, top: ph / 2 - 22, height: 44, transform: 'rotate(-8deg)', background: `repeating-linear-gradient(45deg, ${th.danger} 0 18px, ${th.bg0} 18px 36px)`, opacity: 0.75 }} />
-          <div style={{ ...nowrap, position: 'absolute', left: 0, right: 0, top: ph / 2 - A.type.num * 0.6, textAlign: 'center', fontFamily: th.mono, fontWeight: 900, fontSize: A.type.num, color: th.danger, opacity: 0.5 + 0.3 * Math.sin(f / 5) }}>?</div>
-        </Card>
-      ) : null}
-      {/* 裂缝：真相砸下的瞬间 */}
-      <svg style={{ position: 'absolute', left: side ? pw : 0, top: side ? y0 : y0 + ph, overflow: 'visible' }} width={side ? g : w} height={side ? ph : g}>
-        <path d={side ? `M ${g * 0.7} 0 L ${g * 0.3} ${ph * 0.42} L ${g * 0.65} ${ph * 0.56} L ${g * 0.25} ${ph}` : `M 0 ${g * 0.7} L ${w * 0.42} ${g * 0.3} L ${w * 0.56} ${g * 0.65} L ${w} ${g * 0.25}`} fill="none" stroke={th.danger} strokeWidth={6} strokeLinejoin="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - crack} />
+      {/* 左卡：表象 */}
+      <div style={{ position: 'absolute', left: L.x, top: L.y, width: L.w, height: L.h, opacity: clamp01(lin * 1.4) * (lOn ? lerp(1, 0.74, ramp(f, Rd.f, 12)) : 0.62), transformOrigin: '100% 50%', transform: `translateY(${lerp(40, 0, lin).toFixed(2)}px) rotateY(${(lerp(18, 0, lin) + sway(f, 1, 0.8)).toFixed(3)}deg) scale(${(lOn ? lerp(1.06, 1, lk) : 1).toFixed(4)})` }}>
+        <div style={{ position: 'absolute', inset: 0, borderRadius: 16, overflow: 'hidden', background: `linear-gradient(160deg, ${th.card} 0%, ${th.bg1} 100%)`, border: `2px solid ${lOn ? th.inkDim : th.cardLine}`, boxShadow: `0 26px 60px ${th.shadow}` }}>{ghost('01', th.ink)}</div>
+        <div style={{ ...nowrap, position: 'absolute', left: 32, top: labTop(Ld.label), fontSize: lab(Ld.label), fontWeight: 800, color: th.inkDim }}>{Ld.label}</div>
+        <div style={{ ...nowrap, position: 'absolute', ...valPos(lvf), fontFamily: th.mono, fontWeight: 900, fontSize: lvf, color: th.ink, opacity: lOn ? 0.92 : 0.4 }}>{lOn ? rollText(f, Ld.f, ROLL, Ld.value) : scramble(Ld.value, f)}</div>
+      </div>
+      {/* 右卡：真相（封条 → 撕开揭晓） */}
+      <div style={{ position: 'absolute', left: R.x, top: R.y, width: R.w, height: R.h, opacity: clamp01(lin * 1.4), transformOrigin: '0% 50%', transform: `translateY(${lerp(40, 0, lin).toFixed(2)}px) rotateY(${(lerp(-18, 0, lin) + sway(f, 2, 0.8)).toFixed(3)}deg) scale(${(rOn ? lerp(1.1, 1, rk) * punch : 1).toFixed(4)})`, zIndex: 2 }}>
+        <div style={{ position: 'absolute', inset: 0, borderRadius: 16, overflow: 'hidden', background: rOn ? `linear-gradient(160deg, ${th.danger}2e 0%, ${th.card} 60%)` : `linear-gradient(160deg, ${th.card} 0%, ${th.bg1} 100%)`, border: `${rOn ? 3 : 2}px solid ${rOn ? th.danger : th.cardLine}`, boxShadow: `0 0 ${(rOn ? 50 * (1 - 0.6 * ramp(f, Rd.f + 6, 20)) : 0).toFixed(1)}px ${th.danger}88, 0 26px 60px ${th.shadow}` }}>
+          {ghost('02', th.danger)}
+          {!rOn ? <div style={{ position: 'absolute', inset: 10, borderRadius: 10, border: `3px dashed ${th.danger}`, opacity: 0.55 }} /> : null}
+        </div>
+        <div style={{ ...nowrap, position: 'absolute', left: 32, top: labTop(Rd.label), fontSize: lab(Rd.label), fontWeight: 900, color: rOn ? th.danger : th.inkDim }}>{Rd.label}</div>
+        {rOn ? (
+          <div style={{ ...nowrap, position: 'absolute', ...valPos(rvf), fontFamily: th.mono, fontWeight: 900, fontSize: rvf, color: th.danger, textShadow: `0 0 26px ${th.danger}66` }}>{rollText(f, Rd.f, ROLL, Rd.value)}</div>
+        ) : (
+          <div style={{ ...nowrap, position: 'absolute', ...(row ? { right: 32, top: (ph - rvf * 1.12) / 2 } : { left: 0, right: 0, top: ph / 2 - rvf * 0.6, textAlign: 'center' as const }), fontFamily: th.mono, fontWeight: 900, fontSize: rvf, color: th.danger, opacity: 0.45 + 0.25 * Math.sin(f / 5) }}>?</div>
+        )}
+        {tear < 1
+          ? [-1, 1].map((sd) => (
+              <div key={sd} style={{ position: 'absolute', top: ph / 2 - 26, height: 52, width: '62%', left: sd < 0 ? '-6%' : '44%', transform: `translateX(${(sd * 220 * tear).toFixed(1)}px) rotate(${(-8 + sd * 16 * tear).toFixed(2)}deg)`, opacity: 1 - tear, background: `repeating-linear-gradient(45deg, ${th.danger} 0 18px, ${th.bg0} 18px 36px)`, boxShadow: `0 6px 14px ${th.shadow}` }} />
+            ))
+          : null}
+      </div>
+      {/* 拖线光束 + VS 徽章 */}
+      <svg style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', zIndex: 3 }} width={w} height={h}>
+        {carry > 0 ? <path d={path} fill="none" stroke={th.danger} strokeWidth={24} strokeLinecap="round" opacity={0.18 * (1 - 0.5 * ramp(f, Rd.f, 14))} pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - carry} /> : null}
+        {carry > 0 && carry < 1 ? <path d={path} fill="none" stroke={th.danger} strokeWidth={7} strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - carry} /> : null}
+        {carry >= 1 ? <path d={path} fill="none" stroke={th.danger} strokeWidth={5} strokeLinecap="round" strokeDasharray="16 14" strokeDashoffset={-f * 2.2} opacity={0.6} /> : null}
+        {head ? <circle cx={head.x} cy={head.y} r={15} fill={th.danger} /> : null}
+        {lOn && !rOn ? <circle cx={a.x} cy={a.y} r={9 + 3 * Math.sin(f / 4)} fill="none" stroke={th.danger} strokeWidth={3} opacity={0.7} /> : null}
       </svg>
-      {f >= R.f - 2 ? (
-        <Card th={th} r={rr} style={{ opacity: clamp01(rk * 1.5), transform: `translateX(${lerp(side ? 40 : 0, 0, rk).toFixed(2)}px) translateY(${lerp(side ? 0 : 40, 0, rk).toFixed(2)}px)` }}>
-          <div style={{ position: 'absolute', inset: 0, borderRadius: 14, border: `3px solid ${th.danger}`, opacity: 0.85 }} />
-          <div style={{ ...nowrap, position: 'absolute', left: 32, top: 26, fontSize: lab(R.label), fontWeight: 900, color: th.danger }}>{R.label}</div>
-          <div style={{ ...nowrap, position: 'absolute', left: 32, bottom: 28, fontFamily: th.mono, fontWeight: 900, fontSize: rvf, color: th.danger, transform: `scale(${punch.toFixed(4)})`, transformOrigin: '0% 50%' }}>{rollText(f, R.f, 20, R.value)}</div>
-        </Card>
-      ) : null}
+      <div style={{ position: 'absolute', left: vs.x - vd / 2, top: vs.y - vd / 2, width: vd, height: vd, zIndex: 4, opacity: clamp01(lin * 1.4), transform: `rotate(${(rOn ? vsK.rot - 6 : -6).toFixed(2)}deg) scale(${(rOn ? vsK.sc : 0.86 + 0.04 * Math.sin(f / 6)).toFixed(4)})` }}>
+        <div style={{ position: 'absolute', inset: 0, borderRadius: '50%', background: rOn ? th.danger : th.bg0, border: `4px solid ${th.danger}`, boxShadow: `0 10px 26px ${th.shadow}`, color: rOn ? '#FFFFFF' : th.danger, fontFamily: th.mono, fontWeight: 900, fontSize: vd * 0.36, display: 'flex', alignItems: 'center', justifyContent: 'center', letterSpacing: '0.04em' }}>VS</div>
       </div>
     </div>
   );
 };
 
-// ───────────── 4. bars 对比柱 ─────────────
+// ───────────── 4. bars 量能管（P3：借 hit-counter 的机械计数质感——仪表底板 + 立体玻璃量管 + 机械滚轮计数器；
+//   一到站空管 / 计数窗 "?" 全部在场，说到即液面涨到真值（比例 = 数值 / 最大值）+ 滚轮 rollFrames 帧滚定；几何与 v2_compile.bars_geom 同式） ─────────────
+export const counterUnits = (t: string) => Array.from(t || '').reduce((a, ch) => a + (/\d/.test(ch) ? 0.76 : ch === '.' ? 0.36 : ch.charCodeAt(0) < 0x2e80 ? 0.6 : 1.02), 0);
+export const barsGeom = (n: number, A: AspectSpec, w: number, h: number, vals: string[], labels: string[]) => {
+  const land = A.w > A.h;
+  const y0 = headH(A) + 20;
+  const slot = w / Math.max(1, n);
+  const tw = Math.min(slot * 0.5, land ? 300 : 260, (h - y0) * 0.36);
+  const cf = Math.min(A.type.num * 0.95, (h - y0) * 0.15, ...vals.map((v) => (slot - 48) / (counterUnits(v) + 0.6)));
+  const ch = cf * 1.3 + 20;
+  const lf = Math.min(A.type.body * 1.1, ...labels.map((l) => fitFont(l, A.type.body * 1.1, slot - 24)));
+  const lh = lf * 1.3 + 10;
+  const e = tw * 0.26;
+  const top = y0 + ch + 22 + e / 2;
+  const bottom = h - lh - 28 - e / 2;
+  return { y0, slot, tw, cf, ch, lf, lh, e, top, bottom, tubeH: bottom - top };
+};
+const Odometer: React.FC<{ text: string; f: number; at: number; cf: number; th: World; col: string }> = ({ text, f, at, cf, th, col }) => {
+  const on = f >= at;
+  const t = on ? Easing.out(Easing.cubic)(clamp01((f - at) / ROLL)) : 0;
+  const wh = cf * 1.18;
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', padding: `${(cf * 0.1).toFixed(1)}px ${(cf * 0.16).toFixed(1)}px`, borderRadius: 10, background: '#121212', border: `2px solid ${on ? col : th.cardLine}`, boxShadow: `inset 0 4px 10px rgba(0,0,0,0.7), 0 0 ${(on ? 22 : 0).toFixed(0)}px ${col}55` }}>
+      {Array.from(text).map((ch, i) => {
+        if (!/\d/.test(ch)) return <span key={i} style={{ ...nowrap, fontFamily: th.mono, fontWeight: 900, fontSize: cf * (ch === '.' ? 1 : 0.8), color: on ? col : '#8A8A8A', width: cf * (ch === '.' ? 0.36 : ch.charCodeAt(0) < 0x2e80 ? 0.6 : 1.02), textAlign: 'center' }}>{ch}</span>;
+        const pos = Number(ch) * t;
+        return (
+          <div key={i} style={{ position: 'relative', width: cf * 0.68, height: wh, margin: `0 ${(cf * 0.04).toFixed(1)}px`, overflow: 'hidden', borderRadius: 5, background: 'linear-gradient(180deg, #050505 0%, #1E1E1E 50%, #050505 100%)' }}>
+            {on ? (
+              <div style={{ position: 'absolute', left: 0, right: 0, top: 0, transform: `translateY(${(-pos * wh).toFixed(2)}px)` }}>
+                {Array.from({ length: 10 }).map((_, dg) => <div key={dg} style={{ height: wh, lineHeight: `${wh}px`, textAlign: 'center', fontFamily: th.mono, fontWeight: 900, fontSize: cf, color: '#F5F5F5' }}>{dg}</div>)}
+              </div>
+            ) : (
+              <div style={{ height: wh, lineHeight: `${wh}px`, textAlign: 'center', fontFamily: th.mono, fontWeight: 900, fontSize: cf * 0.8, color: '#6E6E6E' }}>?</div>
+            )}
+            <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0) 30%, rgba(0,0,0,0) 70%, rgba(0,0,0,0.6) 100%)' }} />
+          </div>
+        );
+      })}
+    </div>
+  );
+};
 const Bars: React.FC<P> = (p) => {
   const { s, th, A, f } = p;
-  const { w } = contentBox(s, A, true);
-  const rows: { f: number; label: string; value: string; num: number; tone: string }[] = s.d.rows || [];
+  const { w, h } = contentBox(s, A, true);
+  const rows: { f: number; label: string; value: string; num: number }[] = s.d.rows || [];
+  const n = Math.max(1, rows.length);
+  const G = barsGeom(n, A, w, h, rows.map((r) => r.value), rows.map((r) => r.label));
   const max = Math.max(1e-9, ...rows.map((r) => Math.abs(r.num)));
-  const y0 = headH(A) + 26;
-  const rowH = A.type.body * 1.3 + 14 + A.type.body * 0.8 + 36;
-  const oy = settleY(A, contentBox(s, A, true).h, y0 + rows.length * rowH + (s.d.diff ? A.type.body * 2 : 0));
+  const t1 = s.f0 ? s.t1 : 0;
+  const panel = pop(f, t1 - 10, 14, 150);
+  const cols = [th.accent, th.accent2, th.warn];
+  const glass = th.dark
+    ? 'linear-gradient(90deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.16) 22%, rgba(255,255,255,0.03) 48%, rgba(0,0,0,0.25) 100%)'
+    : 'linear-gradient(90deg, rgba(0,0,0,0.04) 0%, rgba(255,255,255,0.55) 22%, rgba(0,0,0,0.02) 48%, rgba(0,0,0,0.12) 100%)';
+  const step = G.tubeH / 5;
   return (
-    <div style={{ position: 'absolute', inset: 0, fontFamily: th.sans, transform: `translateY(${oy.toFixed(1)}px)` }}>
+    <div style={{ position: 'absolute', inset: 0, fontFamily: th.sans, perspective: 1600 }}>
+      {/* 仪表底板：刻度网格与量管同一基线 */}
+      <div style={{ position: 'absolute', left: 0, top: G.y0 - 10, width: w, height: h - G.y0 + 10, borderRadius: 18, overflow: 'hidden', opacity: clamp01(panel * 1.4), transform: `scale(${lerp(0.96, 1, panel).toFixed(4)})`, background: th.card, border: `2px solid ${th.cardLine}`, boxShadow: `0 30px 70px ${th.shadow}` }}>
+        {Array.from({ length: 6 }).map((_, k) => <div key={k} style={{ position: 'absolute', left: 24, right: 24, top: G.bottom - (G.y0 - 10) - k * step, height: 2, background: th.cardLine, opacity: k ? 0.8 : 1 }} />)}
+        <div style={{ ...nowrap, position: 'absolute', right: 22, top: 14, fontFamily: th.mono, fontSize: A.type.label, letterSpacing: '0.26em', color: th.inkDim, opacity: 0.7 }}>GAUGE</div>
+      </div>
       <Head {...p} />
       {rows.map((r, i) => {
-        const y = y0 + i * rowH;
-        const gw = Math.max(0, grow(f, r.f));
-        const col = i === 0 ? th.accent : th.inkDim;
-        const lf = fitFont(r.label, A.type.body, w * 0.6);
-        const vf = fitFont(r.value, A.type.body * 1.1, w * 0.38);
+        const cx = G.slot * (i + 0.5);
+        const col = cols[i % cols.length];
         const on = f >= r.f;
-        const t1 = s.f0 ? s.t1 : 0;
+        const kin = pop(f, t1 - 6 + i * 4, 13, 160);
+        const gw = Math.max(0, grow(f, r.f));
+        const fillH = G.tubeH * (Math.abs(r.num) / max) * gw;
+        const x0 = cx - G.tw / 2;
+        const lvlY = G.bottom - fillH;
+        const nxt = rows[i + 1];
+        const a = on ? ramp(f, r.f, 8) * (1 - (nxt ? ramp(f, nxt.f, 12) : 0) * 0.7) : 0;
+        const cw = Math.min(G.slot - 24, counterUnits(r.value) * G.cf + G.cf * 0.6);
         return (
-          <div key={i} style={{ position: 'absolute', left: 0, top: y, width: w, opacity: ramp(f, t1 - 4 + i * 4, 10) * (on ? 1 : 0.55) }}>
-            <div style={{ ...nowrap, position: 'absolute', left: 0, top: 0, fontSize: lf, fontWeight: 800, color: th.ink }}>{r.label}</div>
-            <div style={{ ...nowrap, position: 'absolute', right: 0, top: 0, fontFamily: th.mono, fontSize: vf, fontWeight: 900, color: i === 0 ? th.accent : th.ink }}>{on ? rollText(f, r.f, 18, r.value) : scramble(r.value, f)}</div>
-            <div style={{ position: 'absolute', left: 0, top: A.type.body * 1.3 + 14, width: w, height: A.type.body * 0.8, background: th.cardLine, borderRadius: 6, opacity: 0.6 }} />
-            <div style={{ position: 'absolute', left: 0, top: A.type.body * 1.3 + 14, width: w * (Math.abs(r.num) / max) * gw, height: A.type.body * 0.8, background: col, borderRadius: 6, boxShadow: `0 0 22px ${col}55` }} />
+          <div key={i} style={{ position: 'absolute', inset: 0, opacity: clamp01(kin * 1.5), transform: `translateY(${lerp(60, 0, kin).toFixed(2)}px)` }}>
+            {/* 计数器 */}
+            <div style={{ position: 'absolute', left: cx - cw / 2, top: G.y0, width: cw, height: G.ch, display: 'flex', justifyContent: 'center', alignItems: 'center', transform: `scale(${(on ? lerp(1.12, 1, pop(f, r.f, 10, 200)) : 1).toFixed(4)})` }}>
+              <Odometer text={r.value} f={f} at={r.f} cf={G.cf} th={th} col={col} />
+            </div>
+            {/* 刻度 */}
+            {Array.from({ length: 11 }).map((_, k) => <div key={k} style={{ position: 'absolute', left: x0 - (k % 5 === 0 ? 26 : 16), top: G.bottom - k * (G.tubeH / 10), width: k % 5 === 0 ? 18 : 10, height: 2, background: th.inkDim, opacity: 0.6 }} />)}
+            {/* 底座 */}
+            <div style={{ position: 'absolute', left: x0 - 12, top: G.bottom - G.e / 2 + 6, width: G.tw + 24, height: G.e + 12, borderRadius: '50%', background: th.bg0, boxShadow: `0 14px 26px ${th.shadow}` }} />
+            {/* 液柱 */}
+            {fillH > 0.5 ? (
+              <>
+                <div style={{ position: 'absolute', left: x0 + 5, top: lvlY, width: G.tw - 10, height: fillH, background: `linear-gradient(90deg, rgba(0,0,0,0.32) 0%, rgba(255,255,255,0) 26%, rgba(255,255,255,0.28) 42%, rgba(255,255,255,0) 58%, rgba(0,0,0,0.2) 100%), ${col}`, boxShadow: `0 0 ${(30 + 30 * a).toFixed(0)}px ${col}66` }} />
+                <div style={{ position: 'absolute', left: x0 + 5, top: G.bottom - G.e / 2, width: G.tw - 10, height: G.e, borderRadius: '50%', background: col }} />
+                <div style={{ position: 'absolute', left: x0 + 5, top: lvlY - G.e / 2 + Math.sin((f + i * 11) / 5) * 1.5, width: G.tw - 10, height: G.e, borderRadius: '50%', background: `linear-gradient(180deg, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.1) 100%), ${col}` }} />
+                {on && fillH > 40
+                  ? [0, 1, 2, 3, 4].map((j) => {
+                      const q = (((f - r.f) * 2.4 + j * 41) % fillH) / fillH;
+                      return <div key={j} style={{ position: 'absolute', left: x0 + G.tw * (0.25 + 0.12 * j), top: G.bottom - q * fillH, width: 6 + (j % 3) * 2, height: 6 + (j % 3) * 2, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.55)', opacity: 1 - q }} />;
+                    })
+                  : null}
+                {/* 液面指示 */}
+                <div style={{ position: 'absolute', left: x0 + G.tw + 8, top: lvlY - 2, width: 30 * ramp(f, r.f + 4, 10), height: 4, background: col }} />
+              </>
+            ) : null}
+            {/* 玻璃管 */}
+            <div style={{ position: 'absolute', left: x0, top: G.top, width: G.tw, height: G.tubeH, background: glass, borderLeft: `2px solid ${th.cardLine}`, borderRight: `2px solid ${th.cardLine}` }} />
+            <div style={{ position: 'absolute', left: x0, top: G.top - G.e / 2, width: G.tw, height: G.e, borderRadius: '50%', border: `2px solid ${th.cardLine}`, background: th.dark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.5)' }} />
+            {/* 标签 */}
+            <div style={{ ...nowrap, position: 'absolute', left: G.slot * i + 12, width: G.slot - 24, top: G.bottom + G.e / 2 + 18, textAlign: 'center', fontSize: G.lf, fontWeight: 900, color: on ? th.ink : th.inkDim }}>{r.label}</div>
+            <div style={{ position: 'absolute', left: cx - 40 * ramp(f, r.f, 12), top: G.bottom + G.e / 2 + 18 + G.lf * 1.25, width: 80 * ramp(f, r.f, 12), height: 5, borderRadius: 3, background: col }} />
           </div>
         );
       })}
       {s.d.diff && rows.length >= 2 ? (() => {
         const df = s.d.diff;
         const k = pop(f, df.f, 10, 200);
-        const a = Math.abs(rows[0].num) / max;
-        const b = Math.abs(rows[1].num) / max;
-        const x = w * Math.min(a, b);
-        const y = y0 + (a >= b ? 1 : 0) * rowH + A.type.body * 1.3 + 8;
-        return k > 0 ? (
-          <div style={{ position: 'absolute', left: x + 4, top: y, width: Math.max(24, w * Math.abs(a - b) - 4), height: A.type.body * 0.8 + 12, border: `3px dashed ${th.marker}`, borderRadius: 6, opacity: clamp01(k * 1.4), transform: `scale(${lerp(1.5, 1, k).toFixed(4)})` }}>
-            <div style={{ ...nowrap, position: 'absolute', right: 0, top: A.type.body * 0.8 + 24, fontSize: fitFont(df.value, A.type.body * 1.1, w * 0.6), fontWeight: 900, color: th.marker }}>{df.value}</div>
+        if (k <= 0) return null;
+        const ya = G.bottom - G.tubeH * (Math.abs(rows[0].num) / max);
+        const yb = G.bottom - G.tubeH * (Math.abs(rows[1].num) / max);
+        const x = G.slot;
+        return (
+          <div style={{ position: 'absolute', inset: 0, opacity: clamp01(k * 1.4) }}>
+            <div style={{ position: 'absolute', left: G.slot * 0.5 + G.tw / 2, top: Math.min(ya, yb), width: x - G.slot * 0.5 - G.tw / 2, height: 0, borderTop: `3px dashed ${th.marker}` }} />
+            <div style={{ position: 'absolute', left: x, top: Math.min(ya, yb), width: 0, height: Math.abs(ya - yb), borderLeft: `4px solid ${th.marker}` }} />
+            <div style={{ ...nowrap, position: 'absolute', left: x + 14, top: (ya + yb) / 2 - G.lf * 0.6, fontSize: fitFont(df.value, A.type.body * 1.1, G.slot * 0.45), fontWeight: 900, color: th.marker, transform: `scale(${lerp(1.4, 1, k).toFixed(4)})`, transformOrigin: '0% 50%' }}>{df.value}</div>
           </div>
-        ) : null;
+        );
       })() : null}
     </div>
   );
 };
 
-// ───────────── 5. verdict 结案卷宗（P2：卷宗 3D 甩落 + 回形针 + 横线稿纸；条目一到站就以涂黑条在场，说到即擦除揭密 + 荧光底，最后盖章） ─────────────
+// ───────────── 5. verdict 结案卷宗（P2：卷宗 3D 甩落 + 回形针 + 横线稿纸；条目一到站就以涂黑条在场，说到即擦除揭密 + 荧光底，最后盖章；
+//                P2.1：行距随条目数自适应、印章紧跟末条、竖屏整块内容在纸面上垂直居中——与 v2_compile.verdict_geom 同式） ─────────────
+export const verdictGeom = (n: number, A: AspectSpec, w: number, h: number, stamp?: string) => {
+  const top = 60 + A.type.label * 1.5 + A.type.h2 * 1.4;
+  const ih = Math.min(A.type.h2 * 3, Math.max(A.type.h2 * 1.9, (h * 0.68 - top - 70) / Math.max(1, n)));
+  const last = top + (Math.max(1, n) - 1) * ih + 70;
+  const ss = stamp ? fitFont(stamp, A.type.h1 * 0.85, w * 0.72) : 0;
+  const sy = stamp ? Math.min(h * 0.8, last + 40 + ss * 0.7) : last;
+  const bottom = stamp ? sy + ss * 0.7 : last;
+  const oy = A.h > A.w ? Math.max(0, (h - bottom - 40) * 0.42) : 0;
+  return { top, ih, ss, sy, oy };
+};
 const Verdict: React.FC<P> = (p) => {
   const { s, th, A, f } = p;
   const { w, h } = contentBox(s, A, true);
@@ -337,37 +499,39 @@ const Verdict: React.FC<P> = (p) => {
   const t1 = s.f0 ? s.t1 : 0;
   const e = t1 - 8;
   const o = pop(f, e, 14, 140);
-  const ih = A.type.h2 * 1.9;
-  const top = 60 + A.type.label * 1.5 + A.type.h2 * 1.4;
+  const V = verdictGeom(items.length, A, w, h, s.d.stamp?.text);
+  const { top, ih } = V;
   return (
     <div style={{ position: 'absolute', inset: 0, fontFamily: th.sans, perspective: 1800 }}>
       <div style={{ position: 'absolute', inset: 0, opacity: clamp01(o * 1.4), transformOrigin: '50% 0%', transform: `translateY(${lerp(-60, 0, o).toFixed(2)}px) rotateX(${(lerp(55, 0, o) + sway(f, 5, 0.6)).toFixed(3)}deg) rotate(${(lerp(-3, -0.4, o) + sway(f, 7, 0.25)).toFixed(3)}deg)` }}>
-        <div style={{ position: 'absolute', inset: 0, background: th.paper, borderRadius: 8, boxShadow: `0 34px 80px ${th.shadow}`, border: `1px solid ${th.paperLine}`, backgroundImage: `repeating-linear-gradient(180deg, transparent 0 ${(ih - 2).toFixed(1)}px, ${th.paperLine} ${(ih - 2).toFixed(1)}px ${ih.toFixed(1)}px)`, backgroundPosition: `0 ${(top + 70 + (ih - 70) / 2).toFixed(1)}px` }} />
+        <div style={{ position: 'absolute', inset: 0, background: th.paper, borderRadius: 8, boxShadow: `0 34px 80px ${th.shadow}`, border: `1px solid ${th.paperLine}`, backgroundImage: `repeating-linear-gradient(180deg, transparent 0 ${(ih - 2).toFixed(1)}px, ${th.paperLine} ${(ih - 2).toFixed(1)}px ${ih.toFixed(1)}px)`, backgroundPosition: `0 ${(V.oy + top + 70 + (ih - 70) / 2).toFixed(1)}px` }} />
         <div style={{ position: 'absolute', left: 22, top: 0, bottom: 0, width: 3, background: th.danger, opacity: 0.35 }} />
         <div style={{ position: 'absolute', left: 48, top: -22, width: 44, height: 120, border: '6px solid #9AA0A6', borderRadius: 22, boxShadow: `0 4px 8px ${th.shadow}` }} />
-        <div style={{ ...nowrap, position: 'absolute', left: 110, top: 34, fontFamily: th.mono, fontSize: A.type.label, letterSpacing: '0.26em', color: th.paperDim }}>{s.kicker || '结案'}</div>
-        <div style={{ ...nowrap, position: 'absolute', left: 40, top: 34 + A.type.label * 1.5, fontSize: fitFont(s.title || '', A.type.h2, w - 80), fontWeight: 900, color: th.paperInk }}>{s.title}</div>
-        <div style={{ position: 'absolute', left: 40, right: 40, top: 34 + A.type.label * 1.5 + A.type.h2 * 1.35, height: 3, background: th.paperInk, opacity: 0.6 }} />
-        {items.map((it, i) => {
-          const y = top + i * ih;
-          const on = f >= it.f;
-          const k = pop(f, it.f, 11, 180);
-          const tf = fitFont(it.text, A.type.h2, w - 80 - 94);
-          const tw = vlen(it.text) * tf;
-          const wipe = on ? ramp(f, it.f, 12, Easing.inOut(Easing.cubic)) : 0;
-          const hl = on ? ramp(f, it.f + 8, 14) : 0;
-          const ent = ramp(f, e + 6 + i * 4, 10);
-          const x0 = 40 + 94;
-          return (
-            <div key={i} style={{ position: 'absolute', left: 0, top: y, width: w, height: 70, opacity: ent, transform: `translateX(${lerp(-30, 0, ent).toFixed(2)}px)` }}>
-              <div style={{ position: 'absolute', left: 40, top: 0, width: 70, height: 70, borderRadius: 35, background: on ? th.danger : th.paperLine, color: '#fff', fontWeight: 900, fontSize: 38, display: 'flex', alignItems: 'center', justifyContent: 'center', transform: `scale(${(on ? lerp(1.5, 1, k) : 1).toFixed(4)})` }}>{i + 1}</div>
-              <div style={{ position: 'absolute', left: x0 - 6, top: (70 - tf) / 2 + tf * 0.45, width: (tw + 12) * hl, height: tf * 0.5, background: th.marker, opacity: 0.45, borderRadius: 4 }} />
-              <div style={{ ...nowrap, position: 'absolute', left: x0, top: (70 - tf * 1.12) / 2, fontSize: tf, fontWeight: 900, color: th.paperInk, opacity: on ? 1 : 0 }}>{it.text}</div>
-              {wipe < 1 ? <div style={{ position: 'absolute', left: x0 - 6 + (tw + 12) * wipe, top: (70 - tf) / 2 - 4, width: (tw + 12) * (1 - wipe), height: tf + 8, background: '#121212', borderRadius: 3, boxShadow: '0 2px 0 rgba(0,0,0,0.3)' }} /> : null}
-            </div>
-          );
-        })}
-        {s.d.stamp ? <Stamp f={f} at={s.d.stamp.f} text={s.d.stamp.text} size={fitFont(s.d.stamp.text, A.type.h1 * 0.85, w * 0.72)} x={w * 0.55} y={h * 0.8} th={th} rot={-6} /> : null}
+        <div style={{ position: 'absolute', left: 0, top: V.oy, width: w, height: h }}>
+          <div style={{ ...nowrap, position: 'absolute', left: 110, top: 34, fontFamily: th.mono, fontSize: A.type.label, letterSpacing: '0.26em', color: th.paperDim }}>{s.kicker || '结案'}</div>
+          <div style={{ ...nowrap, position: 'absolute', left: 40, top: 34 + A.type.label * 1.5, fontSize: fitFont(s.title || '', A.type.h2, w - 80), fontWeight: 900, color: th.paperInk }}>{s.title}</div>
+          <div style={{ position: 'absolute', left: 40, right: 40, top: 34 + A.type.label * 1.5 + A.type.h2 * 1.35, height: 3, background: th.paperInk, opacity: 0.6 }} />
+          {items.map((it, i) => {
+            const y = top + i * ih;
+            const on = f >= it.f;
+            const k = pop(f, it.f, 11, 180);
+            const tf = fitFont(it.text, A.type.h2, w - 80 - 94);
+            const tw = vlen(it.text) * tf;
+            const wipe = on ? ramp(f, it.f, 12, Easing.inOut(Easing.cubic)) : 0;
+            const hl = on ? ramp(f, it.f + 8, 14) : 0;
+            const ent = ramp(f, e + 6 + i * 4, 10);
+            const x0 = 40 + 94;
+            return (
+              <div key={i} style={{ position: 'absolute', left: 0, top: y, width: w, height: 70, opacity: ent, transform: `translateX(${lerp(-30, 0, ent).toFixed(2)}px)` }}>
+                <div style={{ position: 'absolute', left: 40, top: 0, width: 70, height: 70, borderRadius: 35, background: on ? th.danger : th.paperLine, color: '#fff', fontWeight: 900, fontSize: 38, display: 'flex', alignItems: 'center', justifyContent: 'center', transform: `scale(${(on ? lerp(1.5, 1, k) : 1).toFixed(4)})` }}>{i + 1}</div>
+                <div style={{ position: 'absolute', left: x0 - 6, top: (70 - tf) / 2 + tf * 0.45, width: (tw + 12) * hl, height: tf * 0.5, background: th.marker, opacity: 0.45, borderRadius: 4 }} />
+                <div style={{ ...nowrap, position: 'absolute', left: x0, top: (70 - tf * 1.12) / 2, fontSize: tf, fontWeight: 900, color: th.paperInk, opacity: on ? 1 : 0 }}>{it.text}</div>
+                {wipe < 1 ? <div style={{ position: 'absolute', left: x0 - 6 + (tw + 12) * wipe, top: (70 - tf) / 2 - 4, width: (tw + 12) * (1 - wipe), height: tf + 8, background: '#121212', borderRadius: 3, boxShadow: '0 2px 0 rgba(0,0,0,0.3)' }} /> : null}
+              </div>
+            );
+          })}
+          {s.d.stamp ? <Stamp f={f} at={s.d.stamp.f} text={s.d.stamp.text} size={V.ss} x={w * 0.55} y={V.sy} th={th} rot={-6} /> : null}
+        </div>
       </div>
     </div>
   );
@@ -640,16 +804,30 @@ const CardBack: React.FC<{ th: World; A: AspectSpec; title: string; w: number; h
   </div>
 );
 
-// ───────────── 9. flow 因果 / 流程链（节点逐个生长 + 箭头接力） ─────────────
+// ───────────── 9. flow 因果导管（P3：借 bezier-source-converge-merge / draw-svg-trace 的视觉语言——节点卡之字排布在示意底板上，
+//   贝塞尔导管逐段描线 + 能量粒子沿管流动；节点一到站全部在场（暗态），说到即点亮 + 端口脉冲环；几何与 v2_compile.flow_geom3 同式） ─────────────
 export const flowBadge = (A: AspectSpec) => Math.round(A.type.body * 1.3);
-export const flowGeom = (n: number, A: AspectSpec, cw: number, ch: number) => {
+export const flowGeom = (n: number, A: AspectSpec, w: number, h: number) => {
   const land = A.w > A.h;
-  const nw = cw * (land ? 0.56 : A.h / A.w > 1.5 ? 1 : 0.84);
-  const xs = n > 1 ? (cw - nw) / (n - 1) : 0;
-  const y0 = headH(A) + 16;
-  const gy = land ? 44 : 56;
-  const rh = Math.min((ch - y0 - (n - 1) * gy) / n, A.type.body * 2.6);
-  return { nw, xs, y0, gy, rh };
+  const nw = w * (land ? (w > 1200 ? 0.58 : 0.74) : 0.8);
+  const indent = w - nw;
+  const y0 = headH(A) + 18;
+  const avail = h - y0;
+  const rh = Math.min(land ? 230 : 260, avail / (n + 0.42 * Math.max(0, n - 1)));
+  const g = n > 1 ? Math.min(rh * 0.6, (avail - n * rh) / (n - 1)) : 0;
+  const used = n * rh + (n - 1) * g;
+  const oy = Math.max(0, (avail - used) * 0.5);
+  const port = 56;
+  const bd = Math.min(84, rh * 0.5);
+  const tw = nw - port - 22 - bd - 22 - 28;
+  const node = (i: number): Rect => ({ x: (i % 2) * indent + port, y: y0 + oy + i * (rh + g), w: nw - port, h: rh });
+  const portAt = (i: number) => ({ x: (i % 2) * indent + 26, y: y0 + oy + i * (rh + g) + rh / 2 });
+  return { y0, rh, g, oy, nw, bd, tw, node, portAt };
+};
+type Pt = { x: number; y: number };
+const bez = (a: Pt, b: Pt, c: Pt, d: Pt, t: number): Pt => {
+  const u = 1 - t;
+  return { x: u * u * u * a.x + 3 * u * u * t * b.x + 3 * u * t * t * c.x + t * t * t * d.x, y: u * u * u * a.y + 3 * u * u * t * b.y + 3 * u * t * t * c.y + t * t * t * d.y };
 };
 const Flow: React.FC<P> = (p) => {
   const { s, th, A, f } = p;
@@ -657,48 +835,79 @@ const Flow: React.FC<P> = (p) => {
   const items: { f: number; text: string }[] = s.d.items || [];
   const n = Math.max(1, items.length);
   const G = flowGeom(n, A, w, h);
-  const bd = flowBadge(A);
-  const used = G.y0 + n * G.rh + (n - 1) * G.gy;
-  const oy = settleY(A, h, used);
+  const t1 = s.f0 ? s.t1 : 0;
+  const board = pop(f, t1 - 10, 14, 150);
+  const base = ramp(f, t1 - 6, 18, Easing.inOut(Easing.cubic));
+  const segs = items.slice(1).map((it, k) => {
+    const a = G.portAt(k);
+    const d_ = G.portAt(k + 1);
+    const dy = (G.rh + G.g) * 0.55;
+    const b = { x: a.x, y: a.y + dy };
+    const c = { x: d_.x, y: d_.y - dy };
+    return { a, b, c, d: d_, path: `M ${a.x} ${a.y} C ${b.x} ${b.y} ${c.x} ${c.y} ${d_.x} ${d_.y}`, at: it.f };
+  });
   return (
-    <div style={{ position: 'absolute', inset: 0, fontFamily: th.sans }}>
+    <div style={{ position: 'absolute', inset: 0, fontFamily: th.sans, perspective: 1600 }}>
+      {/* 示意底板：点阵 + 边框，导管与节点都"装"在板上 */}
+      <div style={{ position: 'absolute', left: 0, top: G.y0 - 10, width: w, height: h - G.y0 + 10, borderRadius: 18, overflow: 'hidden', opacity: clamp01(board * 1.4), transform: `scale(${lerp(0.96, 1, board).toFixed(4)})`, background: th.card, border: `2px solid ${th.cardLine}`, boxShadow: `0 30px 70px ${th.shadow}` }}>
+        <div style={{ position: 'absolute', inset: 0, backgroundImage: `radial-gradient(${th.cardLine} 2px, transparent 2.5px)`, backgroundSize: '28px 28px', opacity: 0.9 }} />
+        <div style={{ ...nowrap, position: 'absolute', right: 22, bottom: 14, fontFamily: th.mono, fontSize: A.type.label, letterSpacing: '0.26em', color: th.inkDim, opacity: 0.7 }}>{`FLOW · ${n} NODES`}</div>
+      </div>
       <Head {...p} />
-      <div style={{ position: 'absolute', inset: 0, transform: `translateY(${oy.toFixed(1)}px)` }}>
-        {/* 箭头：上一节点底边 → 下一节点顶边（直角折线，随下一节点出现时描出） */}
-        <svg style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible' }} width={w} height={h}>
-          {items.slice(1).map((it, i) => {
-            const x0 = i * G.xs + Math.min(G.nw * 0.5, 120);
-            const y0 = G.y0 + i * (G.rh + G.gy) + G.rh;
-            const x1 = (i + 1) * G.xs + Math.min(G.nw * 0.5, 120);
-            const y1 = y0 + G.gy;
-            const mid = y0 + G.gy * 0.5;
-            const t = ramp(f, it.f - 8, 10, Easing.inOut(Easing.cubic));
-            if (t <= 0) return null;
-            const d = `M ${x0} ${y0} L ${x0} ${mid} L ${x1} ${mid} L ${x1} ${y1 - 6}`;
-            return (
-              <g key={i}>
-                <path d={d} fill="none" stroke={th.accent} strokeWidth={5} strokeLinejoin="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - t} />
-                {t >= 1 ? <path d={`M ${x1 - 11} ${y1 - 16} L ${x1} ${y1 - 2} L ${x1 + 11} ${y1 - 16}`} fill="none" stroke={th.accent} strokeWidth={5} strokeLinejoin="round" strokeLinecap="round" /> : null}
-              </g>
-            );
-          })}
-        </svg>
-        {items.map((it, i) => {
-          const k = pop(f, it.f, 11, 170);
-          const on = f >= it.f;
-          const live = on && (i === n - 1 || f < items[i + 1].f);
-          const x = i * G.xs;
-          const y = G.y0 + i * (G.rh + G.gy);
-          const tf = fitFont(it.text, A.type.body * 1.1, G.nw - 2 * 28 - bd - 16);
+      <svg style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible' }} width={w} height={h}>
+        {segs.map((sg, k) => {
+          const t = ramp(f, sg.at - 12, 12, Easing.inOut(Easing.cubic));
+          const head = t > 0 && t < 1 ? bez(sg.a, sg.b, sg.c, sg.d, t) : null;
           return (
-            <div key={i} style={{ position: 'absolute', left: x, top: y, width: G.nw, height: G.rh, opacity: on ? clamp01(k * 1.4) : 0.18, transform: `scale(${on ? lerp(0.82, 1, k).toFixed(4) : 1})`, transformOrigin: '0% 50%' }}>
-              <div style={{ position: 'absolute', inset: 0, background: th.card, border: `${live ? 3 : 2}px solid ${live ? th.accent : th.cardLine}`, borderRadius: 14, boxShadow: live ? `0 0 34px ${th.accent}55, 0 20px 44px ${th.shadow}` : `0 16px 36px ${th.shadow}` }} />
-              <div style={{ position: 'absolute', left: 28, top: (G.rh - bd) / 2, width: bd, height: bd, borderRadius: bd / 2, background: on ? th.accent : 'transparent', border: `3px solid ${th.accent}`, color: th.onAccent, fontFamily: th.mono, fontWeight: 900, fontSize: bd * 0.5, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{i + 1}</div>
-              <div style={{ ...nowrap, position: 'absolute', left: 28 + bd + 16, top: (G.rh - tf * 1.12) / 2, fontSize: tf, fontWeight: 800, color: on ? th.ink : th.inkDim }}>{it.text}</div>
-            </div>
+            <g key={k}>
+              <path d={sg.path} fill="none" stroke={th.cardLine} strokeWidth={16} strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - base} />
+              {t > 0 ? <path d={sg.path} fill="none" stroke={th.accent} strokeWidth={26} strokeLinecap="round" opacity={0.2} pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - t} /> : null}
+              {t > 0 ? <path d={sg.path} fill="none" stroke={th.accent} strokeWidth={8} strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - t} /> : null}
+              {head ? <circle cx={head.x} cy={head.y} r={13} fill={th.accent2} opacity={0.95} /> : null}
+              {t >= 1
+                ? [0, 1, 2, 3, 4].map((j) => {
+                    const q = ((f - sg.at) / 26 + j / 5) % 1;
+                    const pt = bez(sg.a, sg.b, sg.c, sg.d, q);
+                    return <circle key={j} cx={pt.x} cy={pt.y} r={6.5} fill={th.accent2} opacity={Math.sin(Math.PI * q) * 0.95} />;
+                  })
+                : null}
+            </g>
           );
         })}
-      </div>
+        {items.map((it, i) => {
+          const pt = G.portAt(i);
+          const on = f >= it.f;
+          const wave = on ? clamp01((f - it.f) / 18) : 0;
+          return (
+            <g key={`p${i}`} opacity={base}>
+              {wave > 0 && wave < 1 ? <circle cx={pt.x} cy={pt.y} r={14 + 46 * wave} fill="none" stroke={th.accent} strokeWidth={6 * (1 - wave)} opacity={1 - wave} /> : null}
+              <circle cx={pt.x} cy={pt.y} r={14} fill={on ? th.accent : th.bg0} stroke={on ? th.accent : th.cardLine} strokeWidth={4} />
+            </g>
+          );
+        })}
+      </svg>
+      {items.map((it, i) => {
+        const r = G.node(i);
+        const kin = pop(f, t1 - 8 + i * 4, 13, 160);
+        const on = f >= it.f;
+        const k = pop(f, it.f, 10, 200);
+        const nxt = items[i + 1];
+        const a = on ? ramp(f, it.f, 8) * (1 - (nxt ? ramp(f, nxt.f, 12) : 0) * 0.8) : 0;
+        const last = i === n - 1 && n > 1;
+        const dir = i % 2 ? 1 : -1;
+        const tf = fitFont(it.text, Math.min(A.type.body * 1.25, G.rh * 0.36), G.tw);
+        const energy = on ? ramp(f, it.f, 20, Easing.out(Easing.cubic)) : 0;
+        return (
+          <div key={i} style={{ position: 'absolute', left: r.x, top: r.y, width: r.w, height: r.h, opacity: clamp01(kin * 1.6), transformOrigin: i % 2 ? '100% 50%' : '0% 50%', transform: `translateX(${lerp(dir * 160, 0, kin).toFixed(2)}px) rotateY(${(lerp(-dir * 28, 0, kin) + sway(f, i, 0.8)).toFixed(3)}deg) scale(${(1 + 0.03 * a + (on ? 0.05 * (1 - k) : 0)).toFixed(4)})`, zIndex: a > 0.5 ? 2 : 1 }}>
+            <div style={{ position: 'absolute', inset: 0, borderRadius: 16, overflow: 'hidden', background: last && on ? `linear-gradient(90deg, ${th.accent}40 0%, ${th.card} 72%)` : `linear-gradient(90deg, ${th.card} 0%, ${th.bg1} 100%)`, border: `${a > 0.05 || (last && on) ? 3 : 2}px solid ${on ? th.accent : th.cardLine}`, boxShadow: `0 0 ${(46 * Math.max(a, last && on ? 0.6 : 0)).toFixed(1)}px ${th.accent}66, 0 22px 50px ${th.shadow}` }}>
+              <div style={{ ...nowrap, position: 'absolute', right: 12, top: -r.h * 0.16, fontFamily: th.mono, fontWeight: 900, fontSize: r.h * 1.05, color: 'transparent', WebkitTextStroke: `2px ${th.accent}`, opacity: 0.14 }}>{String(i + 1).padStart(2, '0')}</div>
+              <div style={{ position: 'absolute', left: 0, bottom: 0, height: 6, width: `${(100 * energy).toFixed(1)}%`, background: th.accent, boxShadow: `0 0 12px ${th.accent}` }} />
+            </div>
+            <div style={{ position: 'absolute', left: 22, top: (r.h - G.bd) / 2, width: G.bd, height: G.bd, borderRadius: G.bd / 2, background: on ? th.accent : 'transparent', border: `3px solid ${th.accent}`, color: on ? th.onAccent : th.accent, fontFamily: th.mono, fontWeight: 900, fontSize: G.bd * 0.48, display: 'flex', alignItems: 'center', justifyContent: 'center', transform: `scale(${(on ? lerp(1.4, 1, k) : 1).toFixed(4)})` }}>{last ? '◎' : i + 1}</div>
+            <div style={{ ...nowrap, position: 'absolute', left: 22 + G.bd + 22, top: (r.h - tf * 1.12) / 2, fontSize: tf, fontWeight: 900, color: th.ink, opacity: on ? 1 : 0.5, transform: `translateX(${(on ? lerp(16, 0, k) : 0).toFixed(2)}px)` }}>{it.text}</div>
+          </div>
+        );
+      })}
     </div>
   );
 };
@@ -780,7 +989,7 @@ const EvidenceNotes: React.FC<P & { top: number }> = ({ s, th, A, f, top }) => {
           <div key={i} style={{ position: 'absolute', left: 0, top: top + i * (ch + 20), width: w, height: ch, opacity: clamp01(k * 1.4), transform: `translateX(${lerp(-40, 0, k).toFixed(2)}px)` }}>
             <div style={{ position: 'absolute', inset: 0, background: th.card, border: `2px solid ${th.cardLine}`, borderLeft: `8px solid ${th.accent}`, borderRadius: 14, boxShadow: `0 18px 40px ${th.shadow}` }} />
             <div style={{ ...nowrap, position: 'absolute', left: 32, top: 18, fontSize: lf, fontWeight: 700, color: th.inkDim }}>{it.label}</div>
-            <div style={{ ...nowrap, position: 'absolute', left: 32, bottom: 16, fontFamily: th.mono, fontWeight: 800, fontSize: vf, color: th.ink }}>{rollText(f, it.f, 18, it.value)}</div>
+            <div style={{ ...nowrap, position: 'absolute', left: 32, bottom: 16, fontFamily: th.mono, fontWeight: 800, fontSize: vf, color: th.ink }}>{rollText(f, it.f, ROLL, it.value)}</div>
           </div>
         );
       })}

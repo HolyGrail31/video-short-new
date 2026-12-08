@@ -1,6 +1,6 @@
 // V2 世界主题：动作与主题彻底解耦。原语只读 World token，不认识任何具体颜色。
 // 9 套 = 仓库现有 8 套 LOOKS（worldFromLook 推导）+ crimson 红黑调查风。
-import { LOOKS, LookName, alpha } from '../_fixtures/Look';
+import { LOOKS, Look, LookName, alpha } from '../_fixtures/Look';
 
 export type World = {
   name: string;
@@ -60,4 +60,16 @@ export const worldFromLook = (name?: string): World => {
     marker: d ? '#FFC83D' : '#FFD43B',
     shadow: alpha(L.shadow, d ? 0.55 : 0.2), sans: SANS, mono: MONO,
   };
+};
+
+/** P3：World → 旧版 56 款动效的 Look 适配器（摘旧组件视觉层时传 look={lookFromWorld(th)}）。
+ *  8 套由 Look 推导的世界直接回到原 Look（零漂移、全是 hex，旧组件里的 alpha()/rgbOf() 照常工作）；
+ *  crimson 没有原生 Look，按 CRIMSON token 给一套全 hex 的等价表（name 借用 'ember' 仅为满足 LookName 类型）。 */
+export const lookFromWorld = (th: World): Look => {
+  if (th.name in LOOKS) return LOOKS[th.name as LookName];
+  return {
+    name: 'ember', dark: true, bg: ['#1E0A0D', '#140709', '#0A0405'], light: '#E3262F',
+    surface: '#160809', surface2: '#21100F', line: 'rgba(245,238,227,0.14)',
+    ink: '#F5EEE3', ink2: '#BFB2A6', ink3: '#6E625A', accent: '#E3262F', accent2: '#FFC83D', onAccent: '#FFF5EE', shadow: '#000000',
+  } as Look;
 };

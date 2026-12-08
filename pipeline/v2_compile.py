@@ -46,6 +46,12 @@ TEXT_PRIMS = ("chapter", "notes", "checklist", "verdict", "contrast", "bars", "f
 BLEED_OK = re.compile(r"实景|实拍")
 INFO_W = re.compile(r"卡|K线|对比|公式|榜|截图|东财|图表|表格|策略|INDEX|STOCK", re.I)
 IMG_EXT = (".png", ".jpg", ".jpeg", ".webp")
+# A 股高频共前缀：这些 2 字不当简称（"中科曙光 / 中科创达"、"华泰证券 / 华胜天成"…）
+COMMON_PREFIX = set("""中国 中科 中信 中金 中航 中电 中船 中铁 中建 中交 中化 中钢 中天 中兴 中远 中泰 中微 中材 中核 中广
+华泰 华胜 华夏 华安 华能 华电 华润 华友 华东 华西 华北 华南 华新 华工 华天 华大 华映 华鑫 华侨
+东方 东华 东风 东吴 东兴 东北 东软 南方 南京 北方 北京 上海 深圳 天津 广东 广州 浙江 江苏 山东 四川 湖南 湖北 福建 安徽 河南 重庆
+国泰 国投 国电 国金 国信 国联 国盛 国元 国海 国网 招商 平安 长江 长城 长安 海通 海南 海信 光大 光明 申万 兴业 民生 新华 新希 金地 金证 金科
+宁波 宁德 天地 天山 天士 万科 万华 万达 通富 恒瑞 恒生 永辉 三一 三安 晶科 晶澳 宝钢 宝信 TCL""".split())
 
 
 def jround(x):  # 与 JS Math.round 一致（Python round 是银行家舍入）
@@ -176,7 +182,8 @@ def union(a, b):
     return (x0, y0, x1 - x0, y1 - y0)
 
 
-PROP_PRIMS = ("notes", "checklist", "chapter", "verdict")  # P2 实物镜头：数字碑 / 信号闸 / 档案封面 / 涂黑卷宗
+PROP_PRIMS = ("notes", "checklist", "chapter", "verdict")
+PROP_PRIMS_V3 = ("flow", "contrast", "bars")  # P3 实物镜头：因果导管 / 拖线揭晓 / 量能管  # P2 实物镜头：数字碑 / 信号闸 / 档案封面 / 涂黑卷宗
 CHECK_STAMP = {"go": "通过", "stop": "红灯", "warn": "警惕", "info": "复核"}
 
 
@@ -205,13 +212,77 @@ def check_geom(n, A, w, h):
     return y0, g, rh, used, oy, hw, sw, tx, w - tx - sw - 28
 
 
+def flow_geom3(n, A, w, h):
+    """P3 因果导管：之字节点卡 + 端口（与 Prims.tsx flowGeom 同式）"""
+    land = A["w"] > A["h"]
+    nw = w * ((0.58 if w > 1200 else 0.74) if land else 0.8)
+    indent = w - nw
+    y0 = head_h(A) + 18
+    avail = h - y0
+    rh = min(230 if land else 260, avail / (n + 0.42 * max(0, n - 1)))
+    g = min(rh * 0.6, (avail - n * rh) / (n - 1)) if n > 1 else 0
+    oy = max(0.0, (avail - (n * rh + (n - 1) * g)) * 0.5)
+    port = 56
+    bd = min(84, rh * 0.5)
+    nodes = [((i % 2) * indent + port, y0 + oy + i * (rh + g), nw - port, rh) for i in range(n)]
+    return {"y0": y0, "rh": rh, "g": g, "nw": nw, "bd": bd, "tw": nw - port - 22 - bd - 22 - 28, "nodes": nodes}
+
+
+def contrast_geom(A, w, h):
+    """P3 拖线揭晓：左右（横屏）/ 上下（竖屏）两张大卡（与 Prims.tsx contrastGeom 同式）"""
+    side = A["w"] > A["h"]
+    y0 = head_h(A) + 10
+    g = 56 if side else 72
+    pw = (w - g) / 2 if side else w
+    ph = (h - y0) * 0.86 if side else ((h - y0 - g) / 2) * 0.92
+    oy = (h - y0 - ph) * 0.5 if side else max(0.0, (h - y0 - (2 * ph + g)) * 0.5)
+    L = (0.0, y0 + oy, pw, ph)
+    R = (pw + g, y0 + oy, pw, ph) if side else (0.0, y0 + oy + ph + g, pw, ph)
+    vcap = (ph - 64 - A["type"]["body"] * 1.15 * 1.25) / 1.15  # 数值行不压标签行（与 Prims.tsx 同式）
+    return {"side": side, "y0": y0, "g": g, "pw": pw, "ph": ph, "L": L, "R": R, "vcap": vcap, "row": (not side) and ph < 230}
+
+
+def counter_units(t):
+    return sum(0.76 if "0" <= ch <= "9" else 0.36 if ch == "." else 0.6 if ord(ch) < 0x2E80 else 1.02 for ch in (t or ""))
+
+
+def bars_geom(n, A, w, h, vals, labels):
+    """P3 量能管：仪表底板 + 立体量管 + 机械计数器（与 Prims.tsx barsGeom 同式）"""
+    land = A["w"] > A["h"]
+    T = A["type"]
+    y0 = head_h(A) + 20
+    slot = w / max(1, n)
+    tw = min(slot * 0.5, 300 if land else 260, (h - y0) * 0.36)
+    cf = min([T["num"] * 0.95, (h - y0) * 0.15] + [(slot - 48) / (counter_units(v) + 0.6) for v in vals])
+    ch = cf * 1.3 + 20
+    lf = min([T["body"] * 1.1] + [fit_font(l, T["body"] * 1.1, slot - 24) for l in labels])
+    lh = lf * 1.3 + 10
+    e = tw * 0.26
+    top = y0 + ch + 22 + e / 2
+    bottom = h - lh - 28 - e / 2
+    return {"y0": y0, "slot": slot, "tw": tw, "cf": cf, "lf": lf, "top": top, "bottom": bottom, "tubeH": bottom - top}
+
+
+def verdict_geom(n, A, w, h, stamp=None):
+    """P2.1 结案卷宗：行距随条目数自适应、印章紧跟末条、竖屏内容块垂直居中（与 Prims.tsx verdictGeom 同式）"""
+    T = A["type"]
+    top = 60 + T["label"] * 1.5 + T["h2"] * 1.4
+    ih = min(T["h2"] * 3, max(T["h2"] * 1.9, (h * 0.68 - top - 70) / max(1, n)))
+    last = top + (max(1, n) - 1) * ih + 70
+    ss = fit_font(stamp, T["h1"] * 0.85, w * 0.72) if stamp else 0
+    sy = min(h * 0.8, last + 40 + ss * 0.7) if stamp else last
+    bottom = sy + ss * 0.7 if stamp else last
+    oy = max(0.0, (h - bottom - 40) * 0.42) if A["h"] > A["w"] else 0.0
+    return top, ih, ss, sy, oy
+
+
 def chapter_geom(A, title, w, h):
     """P2 档案封面：标题逐字落下，标题框左缘 56px，垂直 38% 处"""
     tf = fit_font(title or "", A["type"]["hero"] * 1.1, w - 112)
     return tf, h * 0.38 - tf / 2
 
 
-def l1_geom(st, A, v=2):
+def l1_geom(st, A, v=3):
     """返回 (bbox, foci, els)：
     els  = [(rect, f_on)] L1 实际元素矩形（站点内容坐标，原点 = rect + PAD；f_on 起才算上屏）—— G-FILL 按其并集面积计，L0 墙 / 网格 / 暗角不算；
     bbox = els 外接框（镜头自动取景）；foci = [(帧, x, y)] 条目中心（句级重瞄）。
@@ -235,7 +306,7 @@ def l1_geom(st, A, v=2):
         tf, ty = chapter_geom(A, title, w, h)
         foci.append((t1 + 6, 56 + text_w(title, tf) / 2, ty + tf / 2))
         if d.get("stamp"):
-            foci.append((d["stamp"]["f"], w * 0.76, h * 0.16))
+            foci.append((d["stamp"]["f"], w * 0.76, h * 0.2))
     elif prim == "chapter":
         tf = fit_font(title, T["hero"], w)
         ty = h * 0.34
@@ -293,6 +364,15 @@ def l1_geom(st, A, v=2):
                 r = (0.0, oy + y0 + i * (rh + 18), tw_, rh)
                 els.append((r, it["f"]))  # 旧版未说到的行只有 0.32 透明度，不算上屏
                 foci.append((it["f"], tw_ / 2, r[1] + rh / 2))
+    elif prim == "flow" and v >= 3:
+        items = d.get("items") or []
+        G3 = flow_geom3(max(1, len(items)), A, w, h)
+        els.append(((0.0, G3["y0"] - 10, w, h - G3["y0"] + 10), t1))  # 示意底板
+        head()
+        for i, it in enumerate(items):
+            r = G3["nodes"][i]
+            els.append((r, t1))
+            foci.append((it["f"], r[0] + r[2] / 2, r[1] + r[3] / 2))
     elif prim == "flow":
         items = d.get("items") or []
         n = max(1, len(items))
@@ -304,6 +384,13 @@ def l1_geom(st, A, v=2):
             r = (i * xs, oy + y0 + i * (rh + gy), nw, rh)
             els.append((r, it["f"]))
             foci.append((it["f"], r[0] + nw / 2, r[1] + rh / 2))
+    elif prim == "contrast" and v >= 3:
+        G3 = contrast_geom(A, w, h)
+        head()
+        for key, r in (("left", G3["L"]), ("right", G3["R"])):
+            if d.get(key):
+                els.append((r, t1))
+                foci.append((d[key]["f"], r[0] + r[2] / 2, r[1] + r[3] / 2))
     elif prim == "contrast":
         y0, g = head_h(A) + 10, 48
         pw = (w - g) / 2 if land else w
@@ -318,6 +405,13 @@ def l1_geom(st, A, v=2):
             r = ((pw + g) if land else 0.0, oy + y0 + (0 if land else ph + g), pw, ph)
             els.append((r, t1 if v >= 2 else d["right"]["f"]))
             foci.append((d["right"]["f"], r[0] + pw / 2, r[1] + ph / 2))
+    elif prim == "bars" and v >= 3:
+        rows = d.get("rows") or []
+        G3 = bars_geom(len(rows), A, w, h, [r["value"] for r in rows], [r.get("label") or "" for r in rows])
+        els.append(((0.0, G3["y0"] - 10, w, h - G3["y0"] + 10), t1))  # 仪表底板（量管 / 计数器 / 标签都在板内）
+        head()
+        for i, r in enumerate(rows):
+            foci.append((r["f"], G3["slot"] * (i + 0.5), G3["top"] + G3["tubeH"] / 2))
     elif prim == "bars":
         rows = d.get("rows") or []
         y0 = head_h(A) + 26
@@ -334,9 +428,16 @@ def l1_geom(st, A, v=2):
             foci.append((r["f"], w / 2, y + rh / 2))
     elif prim == "verdict":
         els.append(((0.0, 0.0, w, h), t1))
-        foci = [(it["f"], w / 2, 60 + T["label"] * 1.5 + T["h2"] * 1.4 + i * T["h2"] * 1.9 + 35) for i, it in enumerate(d.get("items") or [])]
-        if d.get("stamp"):
-            foci.append((d["stamp"]["f"], w * 0.55, h * 0.8))
+        items = d.get("items") or []
+        if v >= 2:
+            vt, vih, _ss, vsy, voy = verdict_geom(len(items), A, w, h, (d.get("stamp") or {}).get("text"))
+            foci = [(it["f"], w / 2, voy + vt + i * vih + 35) for i, it in enumerate(items)]
+            if d.get("stamp"):
+                foci.append((d["stamp"]["f"], w * 0.55, voy + vsy))
+        else:
+            foci = [(it["f"], w / 2, 60 + T["label"] * 1.5 + T["h2"] * 1.4 + i * T["h2"] * 1.9 + 35) for i, it in enumerate(items)]
+            if d.get("stamp"):
+                foci.append((d["stamp"]["f"], w * 0.55, h * 0.8))
     elif prim == "mood":
         wf, hf = content_box(A, False)
         img = d.get("img") or {}
@@ -781,7 +882,7 @@ class Compiler:
         plan = {
             "engine": "v2", "episode": self.ep.name, "aspect": self.aspect, "world": self.world, "fps": FPS,
             "durationInFrames": total, "stations": stations, "impacts": impacts, "sfx": sfx,
-            "theme": self.world, "wall": self.wall_pools(stations, assets), "assets": assets, "primsV": 2,
+            "theme": self.world, "wall": self.wall_pools(stations, assets), "assets": assets, "primsV": 3,
         }
         self.gates(plan, pre)
         return plan, pre
@@ -817,7 +918,21 @@ class Compiler:
                 nm = e.get("name") if isinstance(e, dict) else e if isinstance(e, str) else None
                 if nm:
                     names.add(nm)
-        self._ents = {nm: [nm] + ([nm[:2]] if len(nm) >= 4 and self._cjk(nm) == len(nm) else []) for nm in names}
+        # P2.1 简称防撞车：2 字简称只在 ① 全期实体里唯一（不是别的实体名的前缀）② 不在 A 股高频共前缀黑名单里时生成
+        pref = {}
+        for nm in names:
+            pref.setdefault(nm[:2], []).append(nm)
+        self._ents, self.alias_dropped = {}, []
+        for nm in sorted(names):
+            al = [nm]
+            ab = nm[:2]
+            if len(nm) >= 4 and self._cjk(nm) == len(nm):
+                clash = [o for o in names if o != nm and (o.startswith(ab) or ab in o)]
+                if ab in COMMON_PREFIX or clash:
+                    self.alias_dropped.append(f"{nm}→{ab}（{'高频共前缀' if ab in COMMON_PREFIX else '与 ' + '/'.join(clash) + ' 撞车'}）")
+                else:
+                    al.append(ab)
+            self._ents[nm] = al
         return self._ents
 
     def ents_in(self, text):
@@ -1085,17 +1200,28 @@ class Compiler:
             L, R = data["left"], data["right"]
             d["left"] = {"f": fr((L.get("cue"), L.get("value")), "表象"), "label": L.get("label") or "表面", "value": L["value"]}
             d["right"] = {"f": fr((R.get("cue"), R.get("value")), "真相"), "label": R.get("label") or "真相", "value": R["value"]}
-            for it, base in ((L, T_["num"]), (R, T_["num"] * 1.15)):
-                p["texts"] += [(it["value"], base, pw - 64, "value", True, it.get("_src") != "srt" or ex, it.get("src"), it.get("expr")),
-                               (it.get("label") or "", T_["body"] * 1.1, pw - 64, "label", True, False, None, None)]
+            _cg = contrast_geom(A, CW, CH)
+            pw, _ph, _vc, _row = _cg["pw"], _cg["ph"], _cg["vcap"], _cg["row"]
+            _vw, _lw = (pw * 0.52 - 32, pw * 0.44 - 32) if _row else (pw - 64, pw - 64)
+            _bases = ((min(T_["num"] * 1.35, _ph * 0.5), min(T_["num"] * 1.55, _ph * 0.55)) if _row
+                      else (min(T_["num"] * 1.35, _ph * 0.34, _vc), min(T_["num"] * 1.55, _ph * 0.38, _vc)))
+            for it, base in ((L, _bases[0]), (R, _bases[1])):
+                p["texts"] += [(it["value"], base, _vw, "value", True, it.get("_src") != "srt" or ex, it.get("src"), it.get("expr")),
+                               (it.get("label") or "", T_["body"] * 1.15, _lw, "label", True, False, None, None)]
         elif prim == "bars":
             head()
             d["rows"] = []
+            _brows = []
             for it in data["rows"][:3]:
                 m = NUM.search(it["value"])
                 d["rows"].append({"f": fr((it.get("cue"), it.get("value")), it["value"]), "label": it.get("label") or "", "value": it["value"], "num": float(m.group(0)) if m else 0.0})
-                p["texts"] += [(it.get("label") or "", T_["body"], CW * 0.6, "label", True, False, None, None),
-                               (it["value"], T_["body"] * 1.1, CW * 0.38, "value", True, it.get("_src") != "srt" or ex, it.get("src"), it.get("expr"))]
+                _brows.append(it)
+            _bg = bars_geom(len(_brows), A, CW, CH, [x["value"] for x in _brows], [x.get("label") or "" for x in _brows])
+            for it in _brows:  # 计数器 / 标签全组同一字号（与前端一致），按实际渲染字号过门禁
+                p["texts"] += [(it.get("label") or "", _bg["lf"], 1e9, "label", True, False, None, None),
+                               (it["value"], _bg["cf"], 1e9, "value", True, it.get("_src") != "srt" or ex, it.get("src"), it.get("expr"))]
+            if _brows and _bg["tubeH"] < 110:
+                self.errors.append(f"{sid}: bars 量能管在 {self.aspect} 放不下（管高 {_bg['tubeH']:.0f}px）")
             if data.get("diff"):
                 df = data["diff"]
                 d["diff"] = {"f": fr(df.get("cue"), "差额"), "value": df["value"]}
@@ -1135,9 +1261,10 @@ class Compiler:
             head()
             items = data["items"][:5]
             n = max(1, len(items))
-            nw, xs, y0, rh = flow_geom(n, A, CW, CH)
+            _fg = flow_geom3(n, A, CW, CH)
+            rh = _fg["rh"]
             d["items"] = [{"f": fr(it.get("cue") or it["text"], it["text"][:8]), "text": it["text"]} for it in items]
-            p["texts"] += [(it["text"], T_["body"] * 1.1, nw - 2 * 28 - flow_badge(A) - 16, "node", True, ex, None, None) for it in items]
+            p["texts"] += [(it["text"], min(T_["body"] * 1.25, rh * 0.36), _fg["tw"], "node", True, ex, None, None) for it in items]
             if n < 2:
                 self.errors.append(f"{sid}: flow 至少 2 个节点")
             if rh < T_["body"] * 1.5:
@@ -1434,6 +1561,10 @@ class Compiler:
             "",
             "## 挂件拒配（实体防张冠李戴 / 冷却，供交叉审计）",
             *([f"- {r}" for r in getattr(self, "exhibit_rejects", [])] or ["- 无"]),
+            "",
+            "## 实体简称",
+            *([f"- {nm}：{' / '.join(al)}" for nm, al in sorted(getattr(self, "_ents", {}).items())] or ["- 无"]),
+            *([f"- 未生成简称：{x}" for x in getattr(self, "alias_dropped", [])]),
             "",
         ]
         return "\n".join(md)

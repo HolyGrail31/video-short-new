@@ -185,7 +185,7 @@ export const V2Episode: React.FC<V2Plan> = (plan) => {
       {turning ? (
         <div style={{ position: 'absolute', top: -40, height: A.h + 80, width: A.w * 0.5, left: lerp(A.w * 1.05, -A.w * 0.6, Easing.inOut(Easing.cubic)(u)), background: `linear-gradient(90deg, ${th.bg1} 0%, ${th.bg1} 70%, rgba(0,0,0,0) 100%)`, boxShadow: `-30px 0 60px ${th.shadow}`, transform: 'skewX(-8deg)', opacity: Math.sin(Math.PI * u) * 0.92 }} />
       ) : null}
-      {!gate ? <AbsoluteFill style={{ pointerEvents: 'none', background: `radial-gradient(ellipse 80% 70% at 50% 45%, rgba(0,0,0,0) 55%, ${th.dark ? 'rgba(0,0,0,0.5)' : 'rgba(60,40,20,0.16)'} 100%)` }} /> : null}
+      {!gate ? <AbsoluteFill style={{ pointerEvents: 'none', background: `radial-gradient(ellipse 80% 70% at 50% 45%, rgba(0,0,0,0) 55%, ${th.dark ? 'rgba(0,0,0,0.5)' : th.shadow} 100%)` }} /> : null}
       {!gate ? <Grain opacity={th.dark ? 0.05 : 0.035} /> : null}
     </AbsoluteFill>
   );

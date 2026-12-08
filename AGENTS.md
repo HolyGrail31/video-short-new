@@ -164,3 +164,18 @@
 - **G-OBJECT**：`primsV≥2` 的 4 个实物镜头原语视为道具，不算纯文字；报告同时给出"无图站点占比（参考）"。
 - **挂件实体绑定**：带个股实体（`STOCK_<名称>_<代码>` + `narrative.entities`，4 字名附 2 字简称）的图只挂到本段点名或话题延续 ≤3 段的站，非直呼其名时还需文字佐证；通用图（实景 / 市场卡 / 指数）只认 alignment 口播强匹配；同一张图挂件与主图间隔 ≥ `exhibit.cooldown`（4）站。拒配明细写入 `v2_report*.md → 挂件拒配`。
 - **mood**：标题底部线性 + 左下椭圆双层暗罩。
+
+### V2.2.1（2026-12-08 夜）：交叉审计 3 处微调
+- `chapter`：稿纸横线、左侧刻度尺、顶部档案抬头、底部编号条 + 条码；门框 0.26→0.45、幽灵页码 0.15→0.30；警戒胶带收进画内（左下、编号条之上）。seg_07 小样像素 G-DETAIL 0.076→0.121。
+- 数字滚定统一 `v2_spec.rollFrames = 7`（Notes / Contrast / Bars / EvidenceNotes），过渡约 0.23s。
+- `verdict`：`verdictGeom`（前端）与 `verdict_geom`（编译器）同式——行距随条目数自适应、印章紧跟末条、竖屏内容块垂直居中。
+- 实体 2 字简称：只在全期实体内不撞车、且不在 `COMMON_PREFIX`（中国/中科/华泰/东方…）时生成；`v2_report*.md → 实体简称` 列出生成与未生成的原因。
+
+### V2.3 P3（2026-12-08 夜）：flow / contrast / bars 实物镜头 + lookFromWorld + G-SKIN
+- **只摘视觉语言，不搬旧坐标 / 旧 Stage / 旧摄影机**：三者几何全部基于 `contentBox(s, A, true)` 的 (w, h) 自适应（含挂件半屏态与 9:16 / 3:4），前端 `flowGeom / contrastGeom / barsGeom` 与编译器 `flow_geom3 / contrast_geom / bars_geom` 同式，`l1_geom(v=3)` 同步。
+  - `flow` 因果导管（借 bezier-source-converge-merge / draw-svg-trace）：示意底板 + 之字节点卡 + 贝塞尔导管逐段描线 + 能量粒子；节点到站即在场（暗态），说到即点亮 + 端口脉冲环，末节点 ◎ 高亮。
+  - `contrast` 拖线揭晓（借 line-carry-transition）：两张大卡到站即在场（左卡 `??` / 右卡封条），说到真相时光束从左卡数值尾部拖进右卡、封条撕开、数值 7 帧滚定 + 冲击、VS 徽章砸下；竖屏矮卡（ph < 230）自动改"行式"（标签左 / 数值右）。
+  - `bars` 量能管（借 hit-counter）：仪表底板 + 立体玻璃量管 + 机械滚轮计数器；到站空管 + 计数窗 `?`，说到即液面涨到真值比例 + 滚轮 `rollFrames` 帧滚定。
+- **`lookFromWorld(th)`**（theme.ts）：8 套由 Look 推导的世界回到原 Look（零漂移、全 hex）；crimson 给一套全 hex 等价表。供后续直接复用旧组件视觉层时传 `look`。
+- **G-SKIN** `python pipeline/v2_skin_gate.py --strict`：扫描 `studio/src/v2/*.ts(x)`（theme.ts 为调色板源豁免），剥注释后找写死色；中性色（RGB 极差 ≤ 12，任意透明度）与 `Episode.tsx #00FF00` 放行，其余 FAIL。
+- 帧级门禁：`primsV=3` 时 flow / contrast / bars 计为实物道具（`PROP_PRIMS_V3`）；flow / bars 的示意底板 / 仪表底板计入 L1 元素面积。

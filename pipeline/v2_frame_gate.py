@@ -57,7 +57,7 @@ def world_box(s, A, v):
 
 
 def plan_gates(plan, ep_dir, gate, detail):
-    from v2_compile import PROP_PRIMS
+    from v2_compile import PROP_PRIMS, PROP_PRIMS_V3
     A = SPEC["aspects"][plan["aspect"]]
     st, total = plan["stations"], plan["durationInFrames"]
     v = int(plan.get("primsV") or 1)
@@ -118,7 +118,7 @@ def plan_gates(plan, ep_dir, gate, detail):
             img = exhibit_rect(A, d["exhibit"]["size"])[2] >= G["objMinW"] * cw
         if not img:
             no_img += dur
-        prop = v >= 2 and s["prim"] in PROP_PRIMS
+        prop = (v >= 2 and s["prim"] in PROP_PRIMS) or (v >= 3 and s["prim"] in PROP_PRIMS_V3)
         if not img and not prop:
             text_only += dur
             why.append(f"{s['id']}:{s['prim']}")
@@ -158,6 +158,12 @@ def plan_gates(plan, ep_dir, gate, detail):
     # G-ASSET
     m = {}
     clips = ep_dir / "clips"
+    if not clips.is_dir() and plan.get("episode"):  # plan 写在期号目录之外（--out 到临时目录）时按期号回找素材，避免静默 0/0
+        clips = ROOT / "work" / plan["episode"] / "clips"
+    if not clips.is_dir():
+        gate.add("G-ASSET", f"找不到素材目录 {clips}", "n/a", f"≥{G['assetMin']:.0%}", False)
+        detail["asset_unused"] = "clips/ 不存在"
+        return
     names = sorted(p.name for p in clips.iterdir() if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp")) if clips.is_dir() else []
     for nme in names:
         m[hashlib.md5(str((clips / nme).resolve()).encode("utf-8")).hexdigest()[:8]] = nme

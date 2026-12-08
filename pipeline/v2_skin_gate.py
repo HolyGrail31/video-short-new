@@ -1,0 +1,64 @@
+"""V2 G-SKIN 静态换皮门禁   pipeline/v2_skin_gate.py
+
+扫描 studio/src/v2/*.ts(x)（theme.ts 为调色板源，豁免）里写死的颜色字面量：#rgb/#rgba/#rrggbb/#rrggbbaa、rgb()/rgba()。
+- 中性色放行：R/G/B 三通道极差 ≤ NEUTRAL_TOL（黑 / 白 / 灰，任意透明度）；
+- 白名单：Episode.tsx 门禁绿底 #00FF00（plan.gate=true 专用）；
+- 先剥掉 // 行注释与 /* */ 块注释再扫，注释里的色号不算。
+其余一律 FAIL：原语必须只读 World token（th.accent / th.danger …），换 9 套世界不跳色。
+
+用法：python pipeline/v2_skin_gate.py [--strict]
+"""
+import argparse
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+V2 = ROOT / "studio" / "src" / "v2"
+EXEMPT_FILES = {"theme.ts"}
+WHITELIST = {("Episode.tsx", "#00ff00")}
+NEUTRAL_TOL = 12
+HEX = re.compile(r"#([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})\b")
+RGB = re.compile(r"rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})")
+
+
+def strip_comments(src):
+    src = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), src, flags=re.S)
+    return "\n".join(re.sub(r"(^|[^:])//.*$", r"\1", ln) for ln in src.split("\n"))
+
+
+def rgb_of_hex(h):
+    h = h.lower()
+    if len(h) in (3, 4):
+        return tuple(int(c * 2, 16) for c in h[:3])
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--strict", action="store_true")
+    a = ap.parse_args()
+    bad, ok_neutral, ok_white, files = [], 0, 0, 0
+    for p in sorted(list(V2.glob("*.ts")) + list(V2.glob("*.tsx"))):
+        if p.name in EXEMPT_FILES:
+            continue
+        files += 1
+        for ln_no, ln in enumerate(strip_comments(p.read_text(encoding="utf-8")).split("\n"), 1):
+            hits = [("#" + m.group(1), rgb_of_hex(m.group(1))) for m in HEX.finditer(ln)]
+            hits += [(m.group(0) + ")", tuple(int(m.group(i)) for i in (1, 2, 3))) for m in RGB.finditer(ln)]
+            for lit, (r, g, b) in hits:
+                if (p.name, lit.lower()) in WHITELIST:
+                    ok_white += 1
+                elif max(r, g, b) - min(r, g, b) <= NEUTRAL_TOL:
+                    ok_neutral += 1
+                else:
+                    bad.append(f"{p.name}:{ln_no}  {lit}  （非中性写死色，应改读 World token）")
+    print(f"[skin_gate] 扫描 {files} 个文件（豁免调色板源 {sorted(EXEMPT_FILES)}）· 中性色放行 {ok_neutral} · 白名单 {ok_white} · 违规 {len(bad)}")
+    for b in bad:
+        print("  FAIL ", b)
+    print(f"[skin_gate] {'FAIL' if bad else 'PASS'}  G-SKIN")
+    sys.exit(1 if (a.strict and bad) else 0)
+
+
+if __name__ == "__main__":
+    main()
