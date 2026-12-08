@@ -5,7 +5,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Easing, Img, cancelRender, continueRender, delayRender, staticFile, useCurrentFrame } from 'remotion';
 import SPEC from './v2_spec.json';
-import { World } from './theme';
+import { World, toneWorld } from './theme';
 import { Lens, LensState } from './Lens';
 import { Rect, clamp01, grow, lerp, pop, ramp, rollText, slam } from './world';
 
@@ -18,7 +18,9 @@ export type StationData = {
   f0: number; f1: number; t0: number; t1: number;
   page: number; pageTurn: boolean; rect: Rect;
   title?: string; kicker?: string; sub?: string;
-  cam?: { keys: { f: number; cx: number; cy: number; z: number }[]; box?: number[] };
+  cam?: { keys: { f: number; cx: number; cy: number; z: number; cut?: number; shot?: string; iz?: number; ix?: number; iy?: number }[]; box?: number[]; seq?: string };
+  /** P4：节奏语法 / 过场类型 / 章节色温（0 原色 · 1 accent↔accent2）/ 9:16 文字区右缘限位 [世界 x, 屏幕半宽] */
+  rhythm?: 'solo' | 'reveal' | 'reverse'; trans?: string; tone?: number; zl?: [number, number];
   d: any;
 };
 type P = { s: StationData; th: World; A: AspectSpec; f: number };
@@ -489,8 +491,10 @@ export const verdictGeom = (n: number, A: AspectSpec, w: number, h: number, stam
   const ss = stamp ? fitFont(stamp, A.type.h1 * 0.85, w * 0.72) : 0;
   const sy = stamp ? Math.min(h * 0.8, last + 40 + ss * 0.7) : last;
   const bottom = stamp ? sy + ss * 0.7 : last;
-  const oy = A.h > A.w ? Math.max(0, (h - bottom - 40) * 0.42) : 0;
-  return { top, ih, ss, sy, oy };
+  // P4：纸面高度 = 内容底 + 50（按条目数自适应，不再吃满整格），横竖屏都在格内居中（与 v2_compile.verdict_geom v≥4 同式）
+  const ph = Math.min(h, bottom + 50);
+  const oy = Math.max(0, (h - ph) * (A.h > A.w ? 0.42 : 0.5));
+  return { top, ih, ss, sy, oy, ph };
 };
 const Verdict: React.FC<P> = (p) => {
   const { s, th, A, f } = p;
@@ -501,37 +505,36 @@ const Verdict: React.FC<P> = (p) => {
   const o = pop(f, e, 14, 140);
   const V = verdictGeom(items.length, A, w, h, s.d.stamp?.text);
   const { top, ih } = V;
+  const alt = s.d.alt ? 1 : 0; // P4：相邻 verdict 左右交替（纸面倾角 / 夹子 / 印章位），打破同轮廓
   return (
     <div style={{ position: 'absolute', inset: 0, fontFamily: th.sans, perspective: 1800 }}>
-      <div style={{ position: 'absolute', inset: 0, opacity: clamp01(o * 1.4), transformOrigin: '50% 0%', transform: `translateY(${lerp(-60, 0, o).toFixed(2)}px) rotateX(${(lerp(55, 0, o) + sway(f, 5, 0.6)).toFixed(3)}deg) rotate(${(lerp(-3, -0.4, o) + sway(f, 7, 0.25)).toFixed(3)}deg)` }}>
-        <div style={{ position: 'absolute', inset: 0, background: th.paper, borderRadius: 8, boxShadow: `0 34px 80px ${th.shadow}`, border: `1px solid ${th.paperLine}`, backgroundImage: `repeating-linear-gradient(180deg, transparent 0 ${(ih - 2).toFixed(1)}px, ${th.paperLine} ${(ih - 2).toFixed(1)}px ${ih.toFixed(1)}px)`, backgroundPosition: `0 ${(V.oy + top + 70 + (ih - 70) / 2).toFixed(1)}px` }} />
+      <div style={{ position: 'absolute', left: 0, top: V.oy, width: w, height: V.ph, opacity: clamp01(o * 1.4), transformOrigin: '50% 0%', transform: `translateY(${lerp(-60, 0, o).toFixed(2)}px) rotateX(${(lerp(55, 0, o) + sway(f, 5, 0.6)).toFixed(3)}deg) rotate(${(lerp(alt ? 3 : -3, alt ? 0.5 : -0.4, o) + sway(f, 7, 0.25)).toFixed(3)}deg)` }}>
+        <div style={{ position: 'absolute', inset: 0, background: th.paper, borderRadius: 8, boxShadow: `0 34px 80px ${th.shadow}`, border: `1px solid ${th.paperLine}`, backgroundImage: `repeating-linear-gradient(180deg, transparent 0 ${(ih - 2).toFixed(1)}px, ${th.paperLine} ${(ih - 2).toFixed(1)}px ${ih.toFixed(1)}px)`, backgroundPosition: `0 ${(top + 70 + (ih - 70) / 2).toFixed(1)}px` }} />
         <div style={{ position: 'absolute', left: 22, top: 0, bottom: 0, width: 3, background: th.danger, opacity: 0.35 }} />
-        <div style={{ position: 'absolute', left: 48, top: -22, width: 44, height: 120, border: '6px solid #9AA0A6', borderRadius: 22, boxShadow: `0 4px 8px ${th.shadow}` }} />
-        <div style={{ position: 'absolute', left: 0, top: V.oy, width: w, height: h }}>
-          <div style={{ ...nowrap, position: 'absolute', left: 110, top: 34, fontFamily: th.mono, fontSize: A.type.label, letterSpacing: '0.26em', color: th.paperDim }}>{s.kicker || '结案'}</div>
-          <div style={{ ...nowrap, position: 'absolute', left: 40, top: 34 + A.type.label * 1.5, fontSize: fitFont(s.title || '', A.type.h2, w - 80), fontWeight: 900, color: th.paperInk }}>{s.title}</div>
-          <div style={{ position: 'absolute', left: 40, right: 40, top: 34 + A.type.label * 1.5 + A.type.h2 * 1.35, height: 3, background: th.paperInk, opacity: 0.6 }} />
-          {items.map((it, i) => {
-            const y = top + i * ih;
-            const on = f >= it.f;
-            const k = pop(f, it.f, 11, 180);
-            const tf = fitFont(it.text, A.type.h2, w - 80 - 94);
-            const tw = vlen(it.text) * tf;
-            const wipe = on ? ramp(f, it.f, 12, Easing.inOut(Easing.cubic)) : 0;
-            const hl = on ? ramp(f, it.f + 8, 14) : 0;
-            const ent = ramp(f, e + 6 + i * 4, 10);
-            const x0 = 40 + 94;
-            return (
-              <div key={i} style={{ position: 'absolute', left: 0, top: y, width: w, height: 70, opacity: ent, transform: `translateX(${lerp(-30, 0, ent).toFixed(2)}px)` }}>
-                <div style={{ position: 'absolute', left: 40, top: 0, width: 70, height: 70, borderRadius: 35, background: on ? th.danger : th.paperLine, color: '#fff', fontWeight: 900, fontSize: 38, display: 'flex', alignItems: 'center', justifyContent: 'center', transform: `scale(${(on ? lerp(1.5, 1, k) : 1).toFixed(4)})` }}>{i + 1}</div>
-                <div style={{ position: 'absolute', left: x0 - 6, top: (70 - tf) / 2 + tf * 0.45, width: (tw + 12) * hl, height: tf * 0.5, background: th.marker, opacity: 0.45, borderRadius: 4 }} />
-                <div style={{ ...nowrap, position: 'absolute', left: x0, top: (70 - tf * 1.12) / 2, fontSize: tf, fontWeight: 900, color: th.paperInk, opacity: on ? 1 : 0 }}>{it.text}</div>
-                {wipe < 1 ? <div style={{ position: 'absolute', left: x0 - 6 + (tw + 12) * wipe, top: (70 - tf) / 2 - 4, width: (tw + 12) * (1 - wipe), height: tf + 8, background: '#121212', borderRadius: 3, boxShadow: '0 2px 0 rgba(0,0,0,0.3)' }} /> : null}
-              </div>
-            );
-          })}
-          {s.d.stamp ? <Stamp f={f} at={s.d.stamp.f} text={s.d.stamp.text} size={V.ss} x={w * 0.55} y={V.sy} th={th} rot={-6} /> : null}
-        </div>
+        <div style={{ position: 'absolute', left: alt ? w - 92 : 48, top: -22, width: 44, height: 120, border: '6px solid #9AA0A6', borderRadius: 22, boxShadow: `0 4px 8px ${th.shadow}` }} />
+        <div style={{ ...nowrap, position: 'absolute', left: 110, top: 34, fontFamily: th.mono, fontSize: A.type.label, letterSpacing: '0.26em', color: th.paperDim }}>{s.kicker || '结案'}</div>
+        <div style={{ ...nowrap, position: 'absolute', left: 40, top: 34 + A.type.label * 1.5, fontSize: fitFont(s.title || '', A.type.h2, w - 80), fontWeight: 900, color: th.paperInk }}>{s.title}</div>
+        <div style={{ position: 'absolute', left: 40, right: 40, top: 34 + A.type.label * 1.5 + A.type.h2 * 1.35, height: 3, background: th.paperInk, opacity: 0.6 }} />
+        {items.map((it, i) => {
+          const y = top + i * ih;
+          const on = f >= it.f;
+          const k = pop(f, it.f, 11, 180);
+          const tf = fitFont(it.text, A.type.h2, w - 80 - 94);
+          const tw = vlen(it.text) * tf;
+          const wipe = on ? ramp(f, it.f, 12, Easing.inOut(Easing.cubic)) : 0;
+          const hl = on ? ramp(f, it.f + 8, 14) : 0;
+          const ent = ramp(f, e + 6 + i * 4, 10);
+          const x0 = 40 + 94;
+          return (
+            <div key={i} style={{ position: 'absolute', left: 0, top: y, width: w, height: 70, opacity: ent, transform: `translateX(${lerp(-30, 0, ent).toFixed(2)}px)` }}>
+              <div style={{ position: 'absolute', left: 40, top: 0, width: 70, height: 70, borderRadius: 35, background: on ? th.danger : th.paperLine, color: '#fff', fontWeight: 900, fontSize: 38, display: 'flex', alignItems: 'center', justifyContent: 'center', transform: `scale(${(on ? lerp(1.5, 1, k) : 1).toFixed(4)})` }}>{i + 1}</div>
+              <div style={{ position: 'absolute', left: x0 - 6, top: (70 - tf) / 2 + tf * 0.45, width: (tw + 12) * hl, height: tf * 0.5, background: th.marker, opacity: 0.45, borderRadius: 4 }} />
+              <div style={{ ...nowrap, position: 'absolute', left: x0, top: (70 - tf * 1.12) / 2, fontSize: tf, fontWeight: 900, color: th.paperInk, opacity: on ? 1 : 0 }}>{it.text}</div>
+              {wipe < 1 ? <div style={{ position: 'absolute', left: x0 - 6 + (tw + 12) * wipe, top: (70 - tf) / 2 - 4, width: (tw + 12) * (1 - wipe), height: tf + 8, background: '#121212', borderRadius: 3, boxShadow: '0 2px 0 rgba(0,0,0,0.3)' }} /> : null}
+            </div>
+          );
+        })}
+        {s.d.stamp && !s.d.slam ? <Stamp f={f} at={s.d.stamp.f} text={s.d.stamp.text} size={V.ss} x={w * (alt ? 0.66 : 0.55)} y={V.sy} th={th} rot={alt ? 5 : -6} /> : null}
       </div>
     </div>
   );
@@ -630,7 +633,8 @@ const Mood: React.FC<P> = (p) => {
     const ox = A.safe.x + PAD;
     const oy = A.safe.y + PAD;
     const m = M.bleedMargin;
-    const kb = 1 + M.push * life;
+    const inn = innerAt(s, f); // P4：9:16 出血 mood 的内容盒内特写只推照片层（标题不动）
+    const kb = (1 + M.push * life) * (inn ? inn.iz : 1);
     return (
       <div style={{ position: 'absolute', inset: 0, fontFamily: th.sans }}>
         <div style={{ position: 'absolute', left: -ox - m, top: -oy - m, width: A.w + 2 * m, height: A.h + 2 * m, overflow: 'hidden', opacity: clamp01(k * 1.4) }}>
@@ -902,9 +906,11 @@ const Flow: React.FC<P> = (p) => {
             <div style={{ position: 'absolute', inset: 0, borderRadius: 16, overflow: 'hidden', background: last && on ? `linear-gradient(90deg, ${th.accent}40 0%, ${th.card} 72%)` : `linear-gradient(90deg, ${th.card} 0%, ${th.bg1} 100%)`, border: `${a > 0.05 || (last && on) ? 3 : 2}px solid ${on ? th.accent : th.cardLine}`, boxShadow: `0 0 ${(46 * Math.max(a, last && on ? 0.6 : 0)).toFixed(1)}px ${th.accent}66, 0 22px 50px ${th.shadow}` }}>
               <div style={{ ...nowrap, position: 'absolute', right: 12, top: -r.h * 0.16, fontFamily: th.mono, fontWeight: 900, fontSize: r.h * 1.05, color: 'transparent', WebkitTextStroke: `2px ${th.accent}`, opacity: 0.14 }}>{String(i + 1).padStart(2, '0')}</div>
               <div style={{ position: 'absolute', left: 0, bottom: 0, height: 6, width: `${(100 * energy).toFixed(1)}%`, background: th.accent, boxShadow: `0 0 12px ${th.accent}` }} />
+              {/* P4 色块点亮：当前口播节点整卡铺主题色（说完下一句即退回描边态），特写推上去就是一整块亮色主体 */}
+              <div style={{ position: 'absolute', inset: 0, background: th.accent, opacity: (0.92 * clamp01((a - 0.25) / 0.6)).toFixed(3) }} />
             </div>
-            <div style={{ position: 'absolute', left: 22, top: (r.h - G.bd) / 2, width: G.bd, height: G.bd, borderRadius: G.bd / 2, background: on ? th.accent : 'transparent', border: `3px solid ${th.accent}`, color: on ? th.onAccent : th.accent, fontFamily: th.mono, fontWeight: 900, fontSize: G.bd * 0.48, display: 'flex', alignItems: 'center', justifyContent: 'center', transform: `scale(${(on ? lerp(1.4, 1, k) : 1).toFixed(4)})` }}>{last ? '◎' : i + 1}</div>
-            <div style={{ ...nowrap, position: 'absolute', left: 22 + G.bd + 22, top: (r.h - tf * 1.12) / 2, fontSize: tf, fontWeight: 900, color: th.ink, opacity: on ? 1 : 0.5, transform: `translateX(${(on ? lerp(16, 0, k) : 0).toFixed(2)}px)` }}>{it.text}</div>
+            <div style={{ position: 'absolute', left: 22, top: (r.h - G.bd) / 2, width: G.bd, height: G.bd, borderRadius: G.bd / 2, background: on ? (a > 0.55 ? th.onAccent : th.accent) : 'transparent', border: `3px solid ${a > 0.55 ? th.onAccent : th.accent}`, color: on ? (a > 0.55 ? th.accent : th.onAccent) : th.accent, fontFamily: th.mono, fontWeight: 900, fontSize: G.bd * 0.48, display: 'flex', alignItems: 'center', justifyContent: 'center', transform: `scale(${(on ? lerp(1.4, 1, k) : 1).toFixed(4)})` }}>{last ? '◎' : i + 1}</div>
+            <div style={{ ...nowrap, position: 'absolute', left: 22 + G.bd + 22, top: (r.h - tf * 1.12) / 2, fontSize: tf, fontWeight: 900, color: a > 0.55 ? th.onAccent : th.ink, opacity: on ? 1 : 0.5, transform: `translateX(${(on ? lerp(16, 0, k) : 0).toFixed(2)}px)` }}>{it.text}</div>
           </div>
         );
       })}
@@ -997,6 +1003,123 @@ const EvidenceNotes: React.FC<P & { top: number }> = ({ s, th, A, f, top }) => {
   );
 };
 
+// ───────────── P4 节奏语法：solo 单点满屏快切 / reverse 倒叙暴击 / 9:16 内容盒内特写 ─────────────
+/** 9:16 内容盒内特写（与 v2_compile.inner_at 同式）：keys 的 iz / ix / iy 按 cut 规则插值；无 iz 字段返回 null */
+export const innerAt = (s: StationData, f: number) => {
+  const K = s.cam?.keys;
+  if (!K || !K.length || K[0].iz === undefined) return null;
+  let iz = K[0].iz ?? 1;
+  let ix = K[0].ix ?? 0;
+  let iy = K[0].iy ?? 0;
+  for (let j = 1; j < K.length; j++) {
+    const dur = K[j].cut ?? SPEC.frame.beatDur;
+    let e: number;
+    if (dur <= 0) {
+      if (f < K[j].f) break;
+      e = 1;
+    } else {
+      const q = (f - (K[j].f - SPEC.frame.beatIn)) / dur;
+      if (q <= 0) break;
+      const m = Math.min(1, q);
+      e = m * m * (3 - 2 * m);
+    }
+    iz += ((K[j].iz ?? 1) - (K[j - 1].iz ?? 1)) * e;
+    ix += ((K[j].ix ?? 0) - (K[j - 1].ix ?? 0)) * e;
+    iy += ((K[j].iy ?? 0) - (K[j - 1].iy ?? 0)) * e;
+  }
+  return { iz, ix, iy };
+};
+
+/** solo 几何（与 v2_compile.solo_geom 同式）：标题下整块面板；主体字号 ≤ hero × soloFont、≤ 面板高 42%，宽 ≤ 内容宽 86% */
+export const soloGeom = (A: AspectSpec, w: number, h: number) => {
+  const y0 = headH(A) + 10;
+  const ph = h - y0;
+  return { y0, ph, big: Math.min(A.type.hero * SPEC.rhythm.soloFont, ph * 0.42), small: A.type.body * 1.25, bw: w * 0.86 };
+};
+type SoloShot = { f: number; big: string; small?: string; num?: boolean; state?: string; stamp?: boolean; side?: string };
+
+/** solo 单点满屏（对标猫学长）：一次只放当前口播对应的 1 个巨型主体，下一句硬切换下一个（7 帧滚定数字 / 闪白 / 下划线扫入）；
+ *  到站第一个子画面之前是"标题卡"。面板：网格 + 扫描线 + 幽灵序号 + 角标 + 进度格，保细节密度。 */
+const Solo: React.FC<P> = (p) => {
+  const { s, th, A, f } = p;
+  const { w, h } = contentBox(s, A, true);
+  const G = soloGeom(A, w, h);
+  const shots: SoloShot[] = s.d.solo || [];
+  const t1 = s.f0 ? s.t1 : 0;
+  let idx = -1;
+  shots.forEach((x, j) => {
+    if (f >= x.f) idx = j;
+  });
+  const cur: SoloShot = idx >= 0 ? shots[idx] : { f: t1 - 6, big: s.title || '', small: s.sub || '' };
+  const at = cur.f;
+  const k = ramp(f, at - 1, 6); // 硬切：子画面第一帧就在场
+  const enter = pop(f, t1 - 8, 14, 150);
+  const bf = fitFont(cur.big, G.big, G.bw);
+  const sf = cur.small ? fitFont(cur.small, G.small, G.bw) : 0;
+  // 色块反相：偶数号子画面整块面板铺主题色、主体字用 onAccent（猫学长式色块硬切，亮度大翻转）；印章 / 红绿灯状态保持本色
+  const inv = idx >= 0 && idx % 2 === 1 && !cur.stamp && !cur.state;
+  const col = cur.stamp || cur.state === 'stop' ? th.danger : cur.state === 'go' ? th.go : cur.state === 'warn' ? th.warn : inv ? th.onAccent : th.ink;
+  const txt = cur.num ? rollText(f, at, ROLL, cur.big) : cur.big;
+  const cy = G.ph * 0.46;
+  const flash = f >= at ? Math.exp(-(f - at) / 2.2) : 0;
+  const tw = vlen(cur.big) * bf;
+  const n = shots.length;
+  const ink = th.dark ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.035)';
+  const corner = (l: boolean, t: boolean): React.CSSProperties => ({
+    position: 'absolute', width: 56, height: 56, [l ? 'left' : 'right']: -6, [t ? 'top' : 'bottom']: -6,
+    [l ? 'borderLeft' : 'borderRight']: `6px solid ${th.accent}`, [t ? 'borderTop' : 'borderBottom']: `6px solid ${th.accent}`, borderRadius: 4,
+  });
+  const bd = Math.max(5, bf * 0.07);
+  return (
+    <div style={{ position: 'absolute', inset: 0, fontFamily: th.sans }}>
+      <Head {...p} />
+      <div style={{ position: 'absolute', left: 0, top: G.y0, width: w, height: G.ph, opacity: clamp01(enter * 1.4), transform: `scale(${lerp(0.94, 1, enter).toFixed(4)})` }}>
+        <div style={{ position: 'absolute', inset: 0, borderRadius: 18, background: inv ? th.accent : th.card, border: `2px solid ${inv ? th.accent : th.cardLine}`, boxShadow: `0 30px 70px ${th.shadow}`, overflow: 'hidden' }}>
+          <div style={{ position: 'absolute', inset: 0, backgroundImage: `linear-gradient(${th.grid} 2px, transparent 2px), linear-gradient(90deg, ${th.grid} 2px, transparent 2px)`, backgroundSize: '64px 64px' }} />
+          <div style={{ position: 'absolute', inset: 0, backgroundImage: `repeating-linear-gradient(180deg, ${ink} 0 2px, rgba(0,0,0,0) 2px 7px)` }} />
+          <div style={{ ...nowrap, position: 'absolute', right: 28, bottom: -G.ph * 0.1, fontFamily: th.mono, fontSize: G.ph * 0.7, fontWeight: 900, color: inv ? th.onAccent : th.accent, opacity: inv ? 0.12 : 0.09 }}>{String(Math.max(0, idx + 1)).padStart(2, '0')}</div>
+          <div style={{ position: 'absolute', inset: 0, background: '#FFFFFF', opacity: 0.26 * flash }} />
+        </div>
+        <div style={corner(true, true)} />
+        <div style={corner(false, true)} />
+        <div style={corner(true, false)} />
+        <div style={corner(false, false)} />
+        <div style={{ ...nowrap, position: 'absolute', left: 30, top: 22, fontFamily: th.mono, fontSize: A.type.label, color: th.accent, letterSpacing: '0.22em' }}>{idx >= 0 ? `CUE ${idx + 1}/${n}` : s.kicker || 'CUE'}</div>
+        <div style={{ position: 'absolute', left: 0, width: w, top: cy - bf * 0.62, textAlign: 'center', opacity: clamp01(k * 3), transform: `scale(${lerp(1.16, 1, k).toFixed(4)})` }}>
+          <div style={{ ...nowrap, display: 'inline-block', fontSize: bf, fontWeight: 900, color: col, letterSpacing: '-0.01em', textShadow: `0 10px 34px ${th.shadow}`, ...(cur.stamp ? { border: `${bd.toFixed(1)}px solid ${th.danger}`, borderRadius: bf * 0.12, padding: `${(bf * 0.12).toFixed(1)}px ${(bf * 0.3).toFixed(1)}px`, transform: 'rotate(-5deg)' } : {}) }}>{txt}</div>
+        </div>
+        {!cur.stamp ? <div style={{ position: 'absolute', left: (w - tw) / 2, top: cy + bf * 0.66, width: tw * ramp(f, at + 3, 10), height: 10, borderRadius: 5, background: inv ? th.onAccent : th.accent }} /> : null}
+        {cur.small ? <div style={{ ...nowrap, position: 'absolute', left: 0, width: w, top: cy + bf * 0.66 + 34, textAlign: 'center', fontSize: sf, fontWeight: 800, color: cur.state ? col : inv ? th.onAccent : th.inkDim, opacity: ramp(f, at + 4, 8) }}>{cur.small}</div> : null}
+        <div style={{ position: 'absolute', left: 0, width: w, bottom: 26, display: 'flex', justifyContent: 'center', gap: 10 }}>
+          {shots.map((_, j) => (
+            <div key={j} style={{ width: 44, height: 8, borderRadius: 4, background: j <= idx ? th.accent : th.cardLine }} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/** reverse 倒叙暴击：到站先砸定性印章 / 无数字主结论（巨型 + 暗罩），停 slamHold 帧后缩飞到落点（verdict = 印章位，其它 = 右上角），条目再按字幕 cue 揭晓 */
+const SlamFx: React.FC<P> = ({ s, th, f }) => {
+  const sl = s.d.slam;
+  if (!sl || f < sl.f - 3) return null;
+  const [bx, by, bw, bh] = sl.box as number[];
+  const [tx, ty, ts] = sl.to as number[];
+  const fly = ramp(f, sl.until, SPEC.shot.slamFly, Easing.inOut(Easing.cubic));
+  const sm = slam(f, sl.f);
+  const size = lerp(sl.font, ts, fly);
+  const scrim = (1 - fly) * clamp01((f - sl.f + 3) / 5);
+  return (
+    <>
+      {scrim > 0.01 ? <div style={{ position: 'absolute', inset: -20, borderRadius: 16, background: th.bg0, opacity: 0.62 * scrim }} /> : null}
+      <div style={{ position: 'absolute', left: lerp(bx + bw / 2, tx, fly), top: lerp(by + bh / 2, ty, fly), transform: `translate(-50%,-50%) rotate(${(lerp(-4, -8, fly) + sm.rot).toFixed(2)}deg) scale(${(fly > 0 ? 1 : sm.sc).toFixed(4)})`, opacity: sm.o, zIndex: 8 }}>
+        <div style={{ ...nowrap, padding: `${(size * 0.16).toFixed(1)}px ${(size * 0.4).toFixed(1)}px`, border: `${Math.max(5, size * 0.07).toFixed(1)}px solid ${th.danger}`, borderRadius: size * 0.12, color: th.danger, fontFamily: th.sans, fontWeight: 900, fontSize: size, letterSpacing: '0.06em', background: th.dark ? 'rgba(0,0,0,0.45)' : 'rgba(255,255,255,0.82)', boxShadow: `0 0 ${(40 * (1 - fly)).toFixed(1)}px ${th.danger}` }}>{sl.text}</div>
+      </div>
+    </>
+  );
+};
+
 export const PRIMS: Record<string, React.FC<P>> = {
   chapter: Chapter, notes: Notes, contrast: Contrast, bars: Bars, verdict: Verdict, checklist: Checklist, mood: Mood, evidence: Evidence, flow: Flow, burst: Burst,
 };
@@ -1037,18 +1160,36 @@ const Exhibit: React.FC<P> = ({ s, th, A, f }) => {
   );
 };
 
-export const StationView: React.FC<{ s: StationData; th: World; A: AspectSpec }> = ({ s, th, A }) => {
+export const StationView: React.FC<{ s: StationData; th: World; A: AspectSpec }> = ({ s, th: th0, A }) => {
   const f = useCurrentFrame();
-  const C = PRIMS[s.prim] || Chapter;
-  const ex = hasExhibit(s);
+  const th = toneWorld(th0, s.tone); // P4 章节色温
+  const solo = s.rhythm === 'solo' && !!s.d?.solo;
+  const C = solo ? Solo : PRIMS[s.prim] || Chapter;
+  const ex = hasExhibit(s) && !solo;
   const dy = exhibitDy(s, A);
   const cb = contentBox(s, A, false); // 挂件时包裹层只占文字区（verdict 纸面等 inset:0 背景不会铺到挂件底下）
-  return (
-    <div style={{ position: 'absolute', left: s.rect.x + PAD, top: s.rect.y + PAD, width: s.rect.w - 2 * PAD, height: s.rect.h - 2 * PAD }}>
+  const W = s.rect.w - 2 * PAD;
+  const H = s.rect.h - 2 * PAD;
+  const body = (
+    <>
       <div style={{ position: 'absolute', left: 0, top: dy, width: ex && A.w > A.h ? cb.w : '100%', height: cb.h }}>
         <C s={s} th={th} A={A} f={f} />
+        {s.rhythm === 'reverse' ? <SlamFx s={s} th={th} A={A} f={f} /> : null}
       </div>
       {ex ? <Exhibit s={s} th={th} A={A} f={f} /> : null}
-    </div>
+    </>
   );
+  // P4 9:16 内容盒内特写：相机保持中景，站点内容在自身内容盒（右缘 = 交互区左缘之内）里裁切放大，特写与文字永不进交互区；出血 mood 只推照片层（见 Mood）
+  const inn = s.prim === 'mood' && s.d?.img?.bleed ? null : innerAt(s, f);
+  if (inn && inn.iz > 1.001) {
+    const bw = W - A.rightReserve;
+    const tx = Math.min(0, Math.max(bw * (1 - inn.iz), bw / 2 - inn.ix * inn.iz));
+    const ty = Math.min(0, Math.max(H * (1 - inn.iz), H / 2 - inn.iy * inn.iz));
+    return (
+      <div style={{ position: 'absolute', left: s.rect.x + PAD, top: s.rect.y + PAD, width: bw, height: H, overflow: 'hidden' }}>
+        <div style={{ position: 'absolute', left: 0, top: 0, width: W, height: H, transformOrigin: '0 0', transform: `translate(${tx.toFixed(2)}px, ${ty.toFixed(2)}px) scale(${inn.iz.toFixed(4)})` }}>{body}</div>
+      </div>
+    );
+  }
+  return <div style={{ position: 'absolute', left: s.rect.x + PAD, top: s.rect.y + PAD, width: W, height: H }}>{body}</div>;
 };

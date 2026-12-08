@@ -147,7 +147,8 @@ def plan_gates(plan, ep_dir, gate, detail):
             ev += [(d["boom"], s["id"], "炸开"), (d["gather"], s["id"], "聚拢"), (d["gather"] + SPEC["burst"]["gatherDur"], s["id"], "定格")]
         keys = (s.get("cam") or {}).get("keys") or []
         for a, b in zip(keys, keys[1:]):
-            if abs(b["cx"] - a["cx"]) * b["z"] >= G["beatMinPx"] or abs(b["cy"] - a["cy"]) * b["z"] >= G["beatMinPx"] or abs(b["z"] - a["z"]) / a["z"] >= G["beatMinZoom"]:
+            if abs(b["cx"] - a["cx"]) * b["z"] >= G["beatMinPx"] or abs(b["cy"] - a["cy"]) * b["z"] >= G["beatMinPx"] or abs(b["z"] - a["z"]) / a["z"] >= G["beatMinZoom"] \
+                    or abs(b.get("iz", 1) - a.get("iz", 1)) / a.get("iz", 1) >= G["beatMinZoom"]:  # P4：9:16 内容盒内特写的放大 / 回收也是视觉事件
                 ev.append((b["f"], s["id"], "重瞄"))
     ev = sorted(set(e for e in ev if 0 <= e[0] <= total)) + [(total, "END", "片尾")]
     gaps = sorted(((b[0] - a[0], a[1], a[0]) for a, b in zip(ev, ev[1:])), reverse=True)
@@ -155,6 +156,54 @@ def plan_gates(plan, ep_dir, gate, detail):
     gate.add("G-BEAT", "相邻视觉事件最大间隔", f"{worst:.1f}s", f"≤{G['beatMaxGapSec']}s", worst <= G["beatMaxGapSec"])
     over = [g for g in gaps if g[0] / FPS > G["beatMaxGapSec"]]
     detail["beat_over"] = f"{len(over)} 处超限；最差: " + ", ".join(f"{sid}@{f0 / FPS:.1f}s 空 {g / FPS:.1f}s" for g, sid, f0 in over[:6])
+    # G-SCALE（P4）：每 scaleWinSec 至少 1 次景别跃迁，且"恒定中景"（有效景别 ∈ 1.00±0.02）时长占比 ≤ scaleFlatMax。
+    #   跃迁 = 相机大景 W / 特写 C 子镜头起点 + 画内特写（证物透镜推镜 / reverse 印章砸屏，均在内容盒内放大，9:16 交互区安全）；
+    #   有效景别 = 相机 z × 证物透镜推镜倍率（透镜推镜期间观众看到的就是 pushZoom 倍特写）。z 中位数只作参考：W / C 两侧均衡时中位数天然落在 1.00
+    S, EV = SPEC["shot"], SPEC["evidence"]
+    sev = []
+    for s in st:
+        for kk in (s.get("cam") or {}).get("keys") or []:
+            c = kk.get("shot")
+            if c is None:  # 旧 plan 没有 shot 标注：按倍率判
+                c = "W" if kk["z"] <= S["wide"][1] + 1e-6 else ("C" if kk["z"] >= S["close"][0] - 1e-6 else None)
+            if c in ("W", "C"):
+                sev.append((kk["f"], c, s["id"]))
+        if s["d"].get("push"):
+            sev.append((s["d"]["push"]["at"], "L", s["id"]))
+        if s["d"].get("slam"):
+            sev.append((s["d"]["slam"]["f"], "S", s["id"]))
+    sev.sort()
+    pts = [0] + [e[0] for e in sev] + [total]
+    sgap = max(b - a for a, b in zip(pts, pts[1:])) / FPS
+    gat = max(zip(pts, pts[1:]), key=lambda q: q[1] - q[0])
+
+    def lens_k(s, f):
+        pu = s["d"].get("push")
+        if not pu or f < pu["at"]:
+            return 1.0
+        up = min(1.0, (f - pu["at"]) / max(1, EV["pushIn"]))
+        dn = min(1.0, max(0.0, (f - pu["release"]) / max(1, EV["releaseDur"])))
+        return 1 + (EV["pushZoom"] - 1) * up * (1 - dn)
+
+    from v2_compile import inner_at
+    zs = []
+    for f in range(0, total, step):
+        cx, cy, z, i, pi = cam_at(f, st)
+        inn = inner_at(st[i], f) if pi is None else None
+        zs.append(z * (lens_k(st[i], f) if pi is None else 1.0) * (inn[0] if inn else 1.0))
+    zs_s = sorted(zs)
+    zmed = (zs_s[len(zs_s) // 2] + zs_s[(len(zs_s) - 1) // 2]) / 2 if zs_s else 1.0
+    flat = sum(1 for z in zs if abs(z - 1) <= 0.02) / max(1, len(zs))
+    win, fmax = G["scaleWinSec"], G["scaleFlatMax"]
+    cnt = {c: sum(1 for e in sev if e[1] == c) for c in "WCLS"}
+    gate.add("G-SCALE", f"景别跃迁最大间隔（大景 {cnt['W']} / 特写 {cnt['C']} / 透镜 {cnt['L']} / 砸屏 {cnt['S']}）+ 恒定中景占比 {flat:.0%}（≤{fmax:.0%}）", f"{sgap:.1f}s", f"≤{win}s", sgap <= win and flat <= fmax)
+    detail["scale"] = f"最长无跃迁 {gat[0] / FPS:.1f}–{gat[1] / FPS:.1f}s · 恒定中景 {flat:.0%} · 有效景别中位数 {zmed:.2f}（参考）· 范围 {zs_s[0]:.2f}~{zs_s[-1]:.2f}" if zs_s else "无"
+    # G-CUT（P4）：全片过场种类 ≥ cutMin，相邻两次过场不相同
+    trs = [s.get("trans") or ("page" if s.get("pageTurn") else "whip") for s in st[1:]]
+    adj = sum(1 for a, b in zip(trs, trs[1:]) if a == b)
+    kinds = sorted(set(trs))
+    gate.add("G-CUT", f"过场种类 {len(kinds)}（{'/'.join(kinds)}）· 相邻重样 {adj} 次", f"{len(kinds)}", f"≥{G['cutMin']}·相邻0", len(kinds) >= G["cutMin"] and adj == 0)
+    detail["cut"] = {k: trs.count(k) for k in kinds}
     # G-ASSET
     m = {}
     clips = ep_dir / "clips"
@@ -185,12 +234,21 @@ def read_video(path, step):
     vw, vh = [int(x) for x in r.stdout.strip().split(",")[:2]]
     w, h = (SW, SH) if vw >= vh else (SH, int(SH * vh / vw))
     import tempfile
-    with tempfile.TemporaryDirectory(prefix="v2gate_") as td:  # Remotion 自带 ffmpeg 精简版没有 rawvideo / fps 滤镜：-r 输出抽帧 + PNG 序列
-        p = subprocess.run([FFMPEG, "-v", "error", "-i", str(path), "-an", "-r", f"{1 / step:g}", "-vf", f"scale={w}:{h}", str(Path(td) / "%05d.png")], capture_output=True)
+    rr = subprocess.run([FFPROBE, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate", "-of", "csv=p=0", str(path)], capture_output=True, text=True)
+    try:
+        num, den = (rr.stdout.strip().split(",")[0].split("/") + ["1"])[:2]
+        fps = float(num) / float(den)
+    except (ValueError, ZeroDivisionError):
+        fps = 30.0
+    kq = max(1, round(step * fps))
+    with tempfile.TemporaryDirectory(prefix="v2gate_") as td:
+        # Remotion 自带 ffmpeg 精简版没有 rawvideo / fps 滤镜。P4：旧版 "-r 输出抽帧" 会在开头重复一帧、整体错位半拍（2s 采样对的不是同一时刻），
+        # 改为全帧解码成小图 JPG，再按帧号精确取每 step 秒一帧
+        p = subprocess.run([FFMPEG, "-v", "error", "-i", str(path), "-an", "-vf", f"scale={w}:{h}", "-q:v", "3", str(Path(td) / "%06d.jpg")], capture_output=True)
         if p.returncode:
             raise SystemExit(f"[frame_gate] ffmpeg 失败: {p.stderr[:300]}")
         out = []
-        for f in sorted(Path(td).glob("*.png")):
+        for f in sorted(Path(td).glob("*.jpg"))[::kq]:
             with Image.open(f) as im:
                 out.append(im.convert("L").copy())
     return out, (vw, vh)
@@ -224,6 +282,14 @@ def pixel_gates(frames, A, step, gate, detail, l0_off, video_wh=None):
                 best, at = run, i - run + 1
         gate.add("G-STILL", "安全区最长连续静止", f"{best * step:.1f}s", f"≤{G['stillMaxSec']}s", best * step <= G["stillMaxSec"])
         detail["still_at"] = f"{at * step:.1f}s 起；静止段(>{G['stillMaxSec']}s) {sum(1 for _ in _runs(diffs, G['stillDiff'], G['stillMaxSec'] / step))} 处"
+        # G-SHOT（P4）：每 shotStepSec 取一帧，安全区灰度相邻帧差（0~255 均值）的中位数 —— 量"2 秒后画面是不是换了一个镜头"
+        kq = max(1, round(G["shotStepSec"] / step))
+        sub = crops[::kq]
+        if len(sub) >= 2:
+            sd = sorted(ImageStat.Stat(ImageChops.difference(a, b)).mean[0] for a, b in zip(sub, sub[1:]))
+            smed = (sd[len(sd) // 2] + sd[(len(sd) - 1) // 2]) / 2
+            gate.add("G-SHOT", f"{G['shotStepSec']:g}s 采样相邻帧差中位数（{len(sd)} 对）", f"{smed:.1f}", f"≥{G['shotDiffMin']}", smed >= G["shotDiffMin"])
+            detail["shot_diffs"] = f"p25 {sd[len(sd) // 4]:.1f} · 中位 {smed:.1f} · p75 {sd[(3 * len(sd)) // 4]:.1f}"
     eds = []
     for c in crops:
         e = c.filter(ImageFilter.FIND_EDGES)
@@ -253,7 +319,9 @@ def pixel_gates(frames, A, step, gate, detail, l0_off, video_wh=None):
         detail["fill_px_median"] = round(sorted(ratios)[len(ratios) // 2], 2) if ratios else None
     if video_wh and video_wh[0] < A["w"]:
         k = video_wh[0] / A["w"]
-        gate.add("G-FONT", f"导出 {video_wh[0]}×{video_wh[1]} < 合成 {A['w']}×{A['h']}：有效字号 ×{k:.2f}（{A['minFont']}px → {A['minFont'] * k:.0f}px）", f"×{k:.2f}", "×1.00", False, warn_only=True)
+        gate.add("G-FONT", f"导出 {video_wh[0]}×{video_wh[1]} < 合成 {A['w']}×{A['h']}：有效字号 ×{k:.2f}（{A['minFont']}px → {A['minFont'] * k:.0f}px）", f"×{k:.2f}", "×1.00", False)
+    elif video_wh:
+        gate.add("G-FONT", f"导出 {video_wh[0]}×{video_wh[1]} = 合成分辨率（有效字号不缩水）", "×1.00", "×1.00", True)
 
 
 def _runs(diffs, thr, min_len):

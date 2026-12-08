@@ -73,6 +73,16 @@ def nb_frames(p):
         return -1
 
 
+def wh_of(p):
+    """P4：分块实测分辨率（必须 = 合成分辨率，16:9 即 1920×1080；有效字号不缩水）"""
+    r = subprocess.run([FFPROBE, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", str(p)], capture_output=True, text=True)
+    try:
+        w, h = [int(x) for x in r.stdout.strip().split(",")[:2]]
+        return w, h
+    except ValueError:
+        return -1, -1
+
+
 def run(cmd, cwd):
     print("[v2_render] $", " ".join(cmd))
     r = subprocess.run(cmd, cwd=str(cwd), shell=False)
@@ -161,6 +171,9 @@ def main():
             if got != want:
                 raise SystemExit(f"[v2_render] ERROR 块 {x}-{y} 实测 {got} 帧 ≠ {want}")
             side.write_text(json.dumps({"fp": fp, "frames": got}))
+        A = SPEC["aspects"][plan["aspect"]]
+        if wh_of(out) != (A["w"], A["h"]):  # P4：分块分辨率闭合（导出 720p 会让有效字号 ×0.67）
+            raise SystemExit(f"[v2_render] ERROR 块 {x}-{y} 分辨率 {wh_of(out)} ≠ 合成 {A['w']}×{A['h']}")
         probs += blackout_check(out, x, plan)
         manifest["chunks"].append({"a": x, "b": y, "frames": want, "path": str(out)})
     assert sum(c["frames"] for c in manifest["chunks"]) == total

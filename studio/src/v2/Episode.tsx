@@ -5,12 +5,15 @@
 // P1：① 摄影机读编译器给的 s.cam.keys（到站自动取景 + 句级重瞄），与 v2_compile.py hold_at / cam_at 同一结构；
 //     ② L0 视差素材墙（本页素材，深色 亮度 14% + 5px 模糊 / 浅色 8% 水印）取代死黑网格；
 //     ③ plan.gate=true 时关闭全部 L0 装饰（墙 / 网格 / 暗角 / 颗粒 / 图钉连线 / 纸边），供 G-FILL-PX 像素门禁只量 L1。
+// P4：① keys.cut（0 = 硬切 / n = n 帧缓入）支撑景别子镜头 W / M / C 跳级；
+//     ② 过场池 s.trans：whip / page（保留 P1 弧线甩镜 + 掀纸）· zoom 穿越推进 · flash 硬切闪色 · vwhip 纵向快滑（与 v2_compile.trans_cam 同式），叠加对应的光效层；
+//     ③ 9:16 s.zl：过场放大时机位右移，文字区右缘投影永不进交互区；④ 章节色温 s.tone（图钉 / 连线随站点主题色）。
 import React from 'react';
 import { AbsoluteFill, Easing, Img, staticFile, useCurrentFrame } from 'remotion';
 import { Grain } from '../_fixtures/Polish';
 import SPEC from './v2_spec.json';
 import { AspectKey, AspectSpec, StationData, StationView } from './Prims';
-import { World, worldFromLook } from './theme';
+import { World, toneWorld, worldFromLook } from './theme';
 import { clamp01, lerp, ramp, shake } from './world';
 
 export type V2Plan = {
@@ -29,6 +32,7 @@ export type V2Plan = {
 const CAM = Easing.bezier(0.62, -0.14, 0.24, 1);
 const C = SPEC.camera;
 const F = SPEC.frame;
+const TR = SPEC.trans;
 type Cam = { cx: number; cy: number; z: number };
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
@@ -41,9 +45,16 @@ export const holdAt = (s: StationData, f: number, i: number): Cam => {
   let cy = K[0].cy;
   let z = K[0].z;
   for (let j = 1; j < K.length; j++) {
-    const q = (f - (K[j].f - F.beatIn)) / F.beatDur;
-    if (q <= 0) break;
-    const e = smooth(Math.min(1, q));
+    const dur = K[j].cut ?? F.beatDur;
+    let e: number;
+    if (dur <= 0) {
+      if (f < K[j].f) break;
+      e = 1;
+    } else {
+      const q = (f - (K[j].f - F.beatIn)) / dur;
+      if (q <= 0) break;
+      e = smooth(Math.min(1, q));
+    }
     cx += (K[j].cx - K[j - 1].cx) * e;
     cy += (K[j].cy - K[j - 1].cy) * e;
     z += (K[j].z - K[j - 1].z) * e;
@@ -54,7 +65,35 @@ export const holdAt = (s: StationData, f: number, i: number): Cam => {
   return { cx: cx + drift, cy, z: z * (1 + C.driftZoom * q) };
 };
 
-/** 摄影机（与 v2_compile.py → cam_at 同一结构；过场从上一站当前机位甩到本站取景机位） */
+export const transOf = (s: StationData) => s.trans || (s.pageTurn ? 'page' : 'whip');
+/** 9:16：s.zl = [文字区右缘世界 x, 允许的屏幕半宽]，过场放大时机位右移，文字区右缘投影 ≤ 交互区左缘（与 v2_compile.zone_clamp 同式） */
+const zoneClamp = (s: StationData, cx: number, z: number) => (s.zl ? Math.max(cx, s.zl[0] - s.zl[1] / Math.max(z, 1e-6)) : cx);
+
+/** P4 过场池（与 v2_compile.py trans_cam 同式；whip / page 保留 P1 的 bezier 弧线甩镜） */
+const transCam = (tr: string, a: Cam, b: Cam, u: number, s: StationData): Cam => {
+  if (tr === 'zoom') {
+    const k = TR.zoomDrift;
+    if (u < 0.5) {
+      const e = (u / 0.5) ** 2;
+      const zp = Math.max(a.z * TR.zoomRel, TR.zoomPeak);
+      return { cx: a.cx + (b.cx - a.cx) * k * e, cy: a.cy + (b.cy - a.cy) * k * e, z: a.z + (zp - a.z) * e };
+    }
+    const e = 1 - (1 - (u - 0.5) / 0.5) ** 2;
+    return { cx: b.cx - (b.cx - a.cx) * k * (1 - e), cy: b.cy - (b.cy - a.cy) * k * (1 - e), z: b.z * (TR.zoomLand + (1 - TR.zoomLand) * e) };
+  }
+  if (tr === 'flash') return u < 0.5 ? { cx: a.cx, cy: a.cy, z: a.z * (1 + TR.flashPush * u * 2) } : { cx: b.cx, cy: b.cy, z: b.z * (1 + TR.flashPush * (1 - u) * 2) };
+  if (tr === 'vwhip') {
+    const t = smooth(u);
+    return { cx: lerp(a.cx, b.cx, t), cy: lerp(a.cy, b.cy, t) + TR.vAmp * s.rect.h * Math.sin(Math.PI * u) * (b.cy >= a.cy ? 1 : -1), z: lerp(a.z, b.z, t) * (1 - C.dip * Math.sin(Math.PI * u)) };
+  }
+  const t = CAM(u);
+  const dx = b.cx - a.cx;
+  const dy = b.cy - a.cy;
+  const arc = Math.sin(Math.PI * u) * C.arc;
+  return { cx: lerp(a.cx, b.cx, t) - dy * arc, cy: lerp(a.cy, b.cy, t) + dx * arc, z: lerp(a.z, b.z, t) * (1 - (tr === 'page' ? C.pageDip : C.dip) * Math.sin(Math.PI * u)) };
+};
+
+/** 摄影机（与 v2_compile.py → cam_at 同一结构；过场从上一站当前机位按 s.trans 过到本站首个子镜头） */
 export const cameraAt = (f: number, st: StationData[]) => {
   let i = 0;
   for (let k = 0; k < st.length; k++) if (f >= st[k].t0) i = k;
@@ -63,13 +102,36 @@ export const cameraAt = (f: number, st: StationData[]) => {
     const a = holdAt(st[i - 1], s.t0, i - 1);
     const b = holdAt(s, s.t1, i);
     const u = clamp01((f - s.t0) / Math.max(1, s.t1 - s.t0));
-    const t = CAM(u);
-    const dx = b.cx - a.cx;
-    const dy = b.cy - a.cy;
-    const arc = Math.sin(Math.PI * u) * C.arc;
-    return { cx: lerp(a.cx, b.cx, t) - dy * arc, cy: lerp(a.cy, b.cy, t) + dx * arc, z: lerp(a.z, b.z, t) * (1 - (s.pageTurn ? C.pageDip : C.dip) * Math.sin(Math.PI * u)), i };
+    const c = transCam(transOf(s), a, b, u, s);
+    return { ...c, cx: zoneClamp(s, c.cx, c.z), i };
   }
   return { ...holdAt(s, f, i), i };
+};
+
+/** P4 过场光效层：flash 中点硬切 + 3~4 帧闪白 / 闪主题色；zoom 穿越时的径向隧道光 + 中点白芯；whip / vwhip 横 / 纵向拖影条纹 */
+const TransFx: React.FC<{ s: StationData; k: number; f: number; th: World }> = ({ s, k, f, th }) => {
+  const tr = transOf(s);
+  if (k === 0 || f < s.t0 || f >= s.t1 || tr === 'page') return null;
+  const u = clamp01((f - s.t0) / Math.max(1, s.t1 - s.t0));
+  const pk = Math.sin(Math.PI * u);
+  if (tr === 'flash') {
+    const d = f - (s.t0 + Math.floor((s.t1 - s.t0) / 2));
+    const o = d < 0 ? (d === -1 ? 0.5 : 0) : 0.95 * Math.exp(-d / 1.6);
+    if (o < 0.01) return null;
+    return <AbsoluteFill style={{ background: k % 2 ? th.accent : '#FFFFFF', opacity: o, pointerEvents: 'none' }} />;
+  }
+  if (tr === 'zoom') {
+    const core = Math.exp(-(((u - 0.5) / 0.1) ** 2));
+    return (
+      <AbsoluteFill style={{ pointerEvents: 'none' }}>
+        <AbsoluteFill style={{ background: `radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 22%, ${th.accent} 125%)`, opacity: 0.6 * pk }} />
+        <AbsoluteFill style={{ background: 'radial-gradient(circle at 50% 50%, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0) 62%)', opacity: core }} />
+      </AbsoluteFill>
+    );
+  }
+  const v = tr === 'vwhip';
+  const ink = th.dark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)';
+  return <AbsoluteFill style={{ pointerEvents: 'none', opacity: 0.6 * pk, backgroundImage: `repeating-linear-gradient(${v ? 90 : 0}deg, ${ink} 0 3px, rgba(0,0,0,0) 3px 26px)` }} />;
 };
 
 const hash = (a: number, b: number) => {
@@ -171,13 +233,13 @@ export const V2Episode: React.FC<V2Plan> = (plan) => {
           ? live.map((s) => {
               const k = st.indexOf(s);
               const prev = k > 0 ? st[k - 1] : null;
-              return prev && prev.page === s.page ? <Thread key={`t${s.id}`} a={prev} b={s} th={th} f={f} /> : null;
+              return prev && prev.page === s.page ? <Thread key={`t${s.id}`} a={prev} b={s} th={toneWorld(th, s.tone)} f={f} /> : null;
             })
           : null}
         {live.map((s) => (
           <React.Fragment key={s.id}>
             <StationView s={s} th={th} A={A} />
-            {!gate && !(s.prim === 'mood' && s.d?.img?.bleed) ? <Pin s={s} th={th} /> : null}
+            {!gate && !(s.prim === 'mood' && s.d?.img?.bleed) ? <Pin s={s} th={toneWorld(th, s.tone)} /> : null}
           </React.Fragment>
         ))}
       </div>
@@ -185,6 +247,7 @@ export const V2Episode: React.FC<V2Plan> = (plan) => {
       {turning ? (
         <div style={{ position: 'absolute', top: -40, height: A.h + 80, width: A.w * 0.5, left: lerp(A.w * 1.05, -A.w * 0.6, Easing.inOut(Easing.cubic)(u)), background: `linear-gradient(90deg, ${th.bg1} 0%, ${th.bg1} 70%, rgba(0,0,0,0) 100%)`, boxShadow: `-30px 0 60px ${th.shadow}`, transform: 'skewX(-8deg)', opacity: Math.sin(Math.PI * u) * 0.92 }} />
       ) : null}
+      {!gate ? <TransFx s={cur} k={cam.i} f={f} th={toneWorld(th, cur.tone)} /> : null}
       {!gate ? <AbsoluteFill style={{ pointerEvents: 'none', background: `radial-gradient(ellipse 80% 70% at 50% 45%, rgba(0,0,0,0) 55%, ${th.dark ? 'rgba(0,0,0,0.5)' : th.shadow} 100%)` }} /> : null}
       {!gate ? <Grain opacity={th.dark ? 0.05 : 0.035} /> : null}
     </AbsoluteFill>

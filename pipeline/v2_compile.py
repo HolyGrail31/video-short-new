@@ -263,8 +263,9 @@ def bars_geom(n, A, w, h, vals, labels):
     return {"y0": y0, "slot": slot, "tw": tw, "cf": cf, "lf": lf, "top": top, "bottom": bottom, "tubeH": bottom - top}
 
 
-def verdict_geom(n, A, w, h, stamp=None):
-    """P2.1 结案卷宗：行距随条目数自适应、印章紧跟末条、竖屏内容块垂直居中（与 Prims.tsx verdictGeom 同式）"""
+def verdict_geom(n, A, w, h, stamp=None, v=4):
+    """P2.1 结案卷宗：行距随条目数自适应、印章紧跟末条、竖屏内容块垂直居中（与 Prims.tsx verdictGeom 同式）。
+    P4（v≥4）：纸面高度 = 内容底 + 50（按条目数自适应，不再吃满整格），横竖屏都在格内居中 —— 打破 4 站同轮廓。返回 (top, ih, ss, sy, oy, ph)"""
     T = A["type"]
     top = 60 + T["label"] * 1.5 + T["h2"] * 1.4
     ih = min(T["h2"] * 3, max(T["h2"] * 1.9, (h * 0.68 - top - 70) / max(1, n)))
@@ -272,8 +273,12 @@ def verdict_geom(n, A, w, h, stamp=None):
     ss = fit_font(stamp, T["h1"] * 0.85, w * 0.72) if stamp else 0
     sy = min(h * 0.8, last + 40 + ss * 0.7) if stamp else last
     bottom = sy + ss * 0.7 if stamp else last
-    oy = max(0.0, (h - bottom - 40) * 0.42) if A["h"] > A["w"] else 0.0
-    return top, ih, ss, sy, oy
+    if v < 4:
+        oy = max(0.0, (h - bottom - 40) * 0.42) if A["h"] > A["w"] else 0.0
+        return top, ih, ss, sy, oy, h
+    ph = min(h, bottom + 50)
+    oy = max(0.0, (h - ph) * (0.42 if A["h"] > A["w"] else 0.5))
+    return top, ih, ss, sy, oy, ph
 
 
 def chapter_geom(A, title, w, h):
@@ -282,7 +287,7 @@ def chapter_geom(A, title, w, h):
     return tf, h * 0.38 - tf / 2
 
 
-def l1_geom(st, A, v=3):
+def l1_geom(st, A, v=4):
     """返回 (bbox, foci, els)：
     els  = [(rect, f_on)] L1 实际元素矩形（站点内容坐标，原点 = rect + PAD；f_on 起才算上屏）—— G-FILL 按其并集面积计，L0 墙 / 网格 / 暗角不算；
     bbox = els 外接框（镜头自动取景）；foci = [(帧, x, y)] 条目中心（句级重瞄）。
@@ -301,7 +306,12 @@ def l1_geom(st, A, v=3):
         if title:
             els.append(((0.0, y + T["label"] * 1.4, head_w(A, title, w), T["h2"] * 1.25), f_on))
 
-    if prim == "chapter" and v >= 2:
+    if v >= 4 and st.get("rhythm") == "solo" and d.get("solo"):  # P4 solo：标题 + 整块面板，一次只有 1 个巨型主体
+        G4 = solo_geom(A, w, h)
+        head()
+        els.append(((0.0, G4["y0"], w, G4["ph"]), t1))
+        foci = [(sh["f"], w / 2, G4["y0"] + G4["ph"] * 0.46) for sh in d["solo"]]
+    elif prim == "chapter" and v >= 2:
         els.append(((0.0, 0.0, w, h), t1))
         tf, ty = chapter_geom(A, title, w, h)
         foci.append((t1 + 6, 56 + text_w(title, tf) / 2, ty + tf / 2))
@@ -427,14 +437,15 @@ def l1_geom(st, A, v=3):
             els.append(((0.0, y + T["body"] * 1.3 + 14, w * abs(r.get("num") or 0) / mx, T["body"] * 0.8), r["f"]))
             foci.append((r["f"], w / 2, y + rh / 2))
     elif prim == "verdict":
-        els.append(((0.0, 0.0, w, h), t1))
         items = d.get("items") or []
         if v >= 2:
-            vt, vih, _ss, vsy, voy = verdict_geom(len(items), A, w, h, (d.get("stamp") or {}).get("text"))
+            vt, vih, _ss, vsy, voy, vph = verdict_geom(len(items), A, w, h, (d.get("stamp") or {}).get("text"), v)
+            els.append(((0.0, voy, w, vph) if v >= 4 else (0.0, 0.0, w, h), t1))
             foci = [(it["f"], w / 2, voy + vt + i * vih + 35) for i, it in enumerate(items)]
             if d.get("stamp"):
-                foci.append((d["stamp"]["f"], w * 0.55, voy + vsy))
+                foci.append((d["stamp"]["f"], w * (0.66 if d.get("alt") else 0.55), voy + vsy))
         else:
+            els.append(((0.0, 0.0, w, h), t1))
             foci = [(it["f"], w / 2, 60 + T["label"] * 1.5 + T["h2"] * 1.4 + i * T["h2"] * 1.9 + 35) for i, it in enumerate(items)]
             if d.get("stamp"):
                 foci.append((d["stamp"]["f"], w * 0.55, h * 0.8))
@@ -483,11 +494,17 @@ def hold_at(s, f, i):
         legacy = False
     cx, cy, z = keys[0]["cx"], keys[0]["cy"], keys[0]["z"]
     for j in range(1, len(keys)):
-        q = (f - (keys[j]["f"] - F["beatIn"])) / F["beatDur"]
-        if q <= 0:
-            break
-        q = min(1.0, q)
-        q = q * q * (3 - 2 * q)
+        dur = keys[j].get("cut", F["beatDur"])  # P4：cut=0 该帧硬切；cut=n 提前 beatIn 帧起 n 帧缓入（缺省 beatDur）
+        if dur <= 0:
+            if f < keys[j]["f"]:
+                break
+            q = 1.0
+        else:
+            q = (f - (keys[j]["f"] - F["beatIn"])) / dur
+            if q <= 0:
+                break
+            q = min(1.0, q)
+            q = q * q * (3 - 2 * q)
         cx += (keys[j]["cx"] - keys[j - 1]["cx"]) * q
         cy += (keys[j]["cy"] - keys[j - 1]["cy"]) * q
         z += (keys[j]["z"] - keys[j - 1]["z"]) * q
@@ -509,11 +526,189 @@ def cam_at(f, st):
         a = hold_at(st[i - 1], s["t0"], i - 1)
         b = hold_at(s, s["t1"], i)
         u = min(1.0, max(0.0, (f - s["t0"]) / max(1, s["t1"] - s["t0"])))
-        t = u * u * (3 - 2 * u)
-        dip = C["pageDip"] if s["pageTurn"] else C["dip"]
-        return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, (a[2] + (b[2] - a[2]) * t) * (1 - dip * math.sin(math.pi * u)), i, i - 1)
+        cx, cy, z = trans_cam(trans_of(s), a, b, u, s)
+        return zone_clamp(s, cx, z), cy, z, i, i - 1
     cx, cy, z = hold_at(s, f, i)
     return cx, cy, z, i, None
+
+
+def trans_of(s):
+    return s.get("trans") or ("page" if s.get("pageTurn") else "whip")
+
+
+def trans_cam(tr, a, b, u, s):
+    """P4 过场池（与 Episode.tsx transCam 同式）：whip / page 甩镜 · zoom 穿越推进 · flash 硬切闪色 · vwhip 纵向快滑"""
+    C, TR = SPEC["camera"], SPEC["trans"]
+    if tr == "zoom":
+        k = TR["zoomDrift"]
+        if u < 0.5:
+            e = (u / 0.5) ** 2
+            zp = max(a[2] * TR["zoomRel"], TR["zoomPeak"])
+            return a[0] + (b[0] - a[0]) * k * e, a[1] + (b[1] - a[1]) * k * e, a[2] + (zp - a[2]) * e
+        e = 1 - (1 - (u - 0.5) / 0.5) ** 2
+        return b[0] - (b[0] - a[0]) * k * (1 - e), b[1] - (b[1] - a[1]) * k * (1 - e), b[2] * (TR["zoomLand"] + (1 - TR["zoomLand"]) * e)
+    if tr == "flash":
+        if u < 0.5:
+            return a[0], a[1], a[2] * (1 + TR["flashPush"] * u * 2)
+        return b[0], b[1], b[2] * (1 + TR["flashPush"] * (1 - u) * 2)
+    t = u * u * (3 - 2 * u)
+    dip = C["pageDip"] if tr == "page" else C["dip"]
+    cy = a[1] + (b[1] - a[1]) * t
+    if tr == "vwhip":
+        cy += TR["vAmp"] * s["rect"]["h"] * math.sin(math.pi * u) * (1 if b[1] >= a[1] else -1)
+    return a[0] + (b[0] - a[0]) * t, cy, (a[2] + (b[2] - a[2]) * t) * (1 - dip * math.sin(math.pi * u))
+
+
+def inner_at(s, f):
+    """9:16 内容盒内特写（与 Prims.tsx innerAt 同式）：按 keys 的 iz / ix / iy 与 cut 规则插值；无 iz 字段返回 None"""
+    F = SPEC["frame"]
+    keys = (s.get("cam") or {}).get("keys") or []
+    if not keys or "iz" not in keys[0]:
+        return None
+    v = [keys[0]["iz"], keys[0]["ix"], keys[0]["iy"]]
+    for j in range(1, len(keys)):
+        dur = keys[j].get("cut", F["beatDur"])
+        if dur <= 0:
+            if f < keys[j]["f"]:
+                break
+            q = 1.0
+        else:
+            q = (f - (keys[j]["f"] - F["beatIn"])) / dur
+            if q <= 0:
+                break
+            q = min(1.0, q)
+            q = q * q * (3 - 2 * q)
+        for n, key in enumerate(("iz", "ix", "iy")):
+            v[n] += (keys[j][key] - keys[j - 1][key]) * q
+    return v
+
+
+def zone_clamp(s, cx, z):
+    """9:16 交互区：过场放大时把机位右移，保证文字区右缘投影 ≤ 交互区左缘 - zoneMargin（s.zl = [文字区右缘世界 x, 允许的屏幕半宽]）"""
+    zl = s.get("zl")
+    return max(cx, zl[0] - zl[1] / max(z, 1e-6)) if zl else cx
+
+
+def cover_at(els_w, cx, cy, z, f, A):
+    """与 v2_frame_gate G-FILL 同一栅格口径：L1 元素（世界坐标，f_on 起上屏）在镜头 (cx, cy, z) 下占安全区面积"""
+    G = SPEC["frameGate"]
+    sw, sh = A["safe"]["w"], A["safe"]["h"]
+    gx = int(G.get("coverGrid", 80))
+    gy = max(1, round(gx * sh / sw))
+    cw_, ch_ = sw / gx, sh / gy
+    grid = bytearray(gx * gy)
+    for r, fo in els_w:
+        if f < fo:
+            continue
+        x0, y0 = (r[0] - cx) * z + sw / 2, (r[1] - cy) * z + sh / 2
+        x1, y1 = x0 + r[2] * z, y0 + r[3] * z
+        c0, c1 = max(0, int(x0 / cw_ + 0.5)), min(gx, int(x1 / cw_ + 0.5))
+        r0, r1 = max(0, int(y0 / ch_ + 0.5)), min(gy, int(y1 / ch_ + 0.5))
+        for yy in range(r0, r1):
+            grid[yy * gx + c0: yy * gx + c1] = b"\x01" * max(0, c1 - c0)
+    return sum(grid) / (gx * gy)
+
+
+def solo_geom(A, w, h):
+    """P4 solo 单点满屏（与 Prims.tsx soloGeom 同式）：标题下整块面板，主体字号 ≤ hero × soloFont、≤ 面板高 42%"""
+    y0 = head_h(A) + 10
+    ph = h - y0
+    return {"y0": y0, "ph": ph, "big": min(A["type"]["hero"] * SPEC["rhythm"]["soloFont"], ph * 0.42), "small": A["type"]["body"] * 1.25, "bw": w * 0.86}
+
+
+def focus_rects(st, A, els):
+    """P4 特写候选 [(cue 帧, rect(站点内容坐标), anchor)]；anchor 'l' = 行式条目左对齐裁切，'c' = 居中裁切"""
+    d, prim = st.get("d") or {}, st["prim"]
+    exh = d.get("exhibit") if prim in TEXT_PRIMS else None
+    body = els[: len(els) - (1 if exh else 0)]
+    w, h = content_box(A, True, bool(exh))
+    dy = exhibit_dy(A) if exh else 0.0
+    t1 = st["t1"] if st["f0"] else 0
+    tail = lambda n: [r for r, _ in body[len(body) - n:]] if n and len(body) >= n else []  # noqa: E731
+    out = []
+    if st.get("rhythm") == "solo" and d.get("solo"):  # P4 solo：特写对准当前子画面的巨型主体
+        G4 = solo_geom(A, w, h)
+        for sh in [{"f": t1, "big": st.get("title") or ""}] + d["solo"]:
+            bf = fit_font(sh["big"], G4["big"], G4["bw"])
+            tw_ = text_w(sh["big"], bf)
+            out.append((sh["f"], ((w - tw_) / 2, G4["y0"] + G4["ph"] * 0.46 - bf * 0.62, tw_, bf * 1.3), "n"))  # n = 不许裁切（长句放不下就不推）
+        return out
+    if prim == "notes":  # 数字碑：居中裁切（数字在卡片正中，只裁到相邻卡片边缘）
+        items = d.get("items") or []
+        for it, r in zip(items, tail(len(items))):
+            out.append((it["f"], r, "c"))
+    elif prim in ("flow", "checklist"):  # 行式条目左对齐：只许裁掉文字右侧留白（need = 徽章 / 灯箱 + 文字的实际宽度）
+        items = d.get("items") or []
+        n_ = max(1, len(items))
+        if prim == "flow":
+            G3 = flow_geom3(n_, A, w, h)
+            bd = flow_badge(A)
+            need = [22 + bd + 22 + text_w(it["text"], fit_font(it["text"], min(A["type"]["body"] * 1.25, G3["rh"] * 0.36), G3["tw"])) + 24 for it in items]
+        else:
+            _y0, _g, rh_, _u, _oy, _hw, _sw, tx_, tw_ = check_geom(n_, A, w, h)
+            tb = min(A["type"]["body"] * 1.5, rh_ * 0.34)
+            need = [tx_ + text_w(it["text"], fit_font(it["text"], tb, tw_)) + 24 for it in items]
+        for it, r, nd in zip(items, tail(len(items)), need):
+            out.append((it["f"], r, "l", nd))
+    elif prim == "contrast":
+        ks = [k for k in ("left", "right") if d.get(k)]
+        for k, r in zip(ks, tail(len(ks))):
+            out.append((d[k]["f"], r, "n"))
+    elif prim == "bars":
+        rows = d.get("rows") or []
+        if rows:
+            G3 = bars_geom(len(rows), A, w, h, [r["value"] for r in rows], [r.get("label") or "" for r in rows])
+            for i, r in enumerate(rows):
+                out.append((r["f"], (G3["slot"] * i, G3["top"] + dy, G3["slot"], G3["tubeH"]), "n"))
+    elif prim == "verdict":
+        items = d.get("items") or []
+        vt, vih, _ss, _sy, voy, _ph = verdict_geom(len(items), A, w, h, (d.get("stamp") or {}).get("text"))
+        ttl = st.get("title") or ""
+        if ttl:  # 卷宗标题行（到站即在场）
+            tf0 = fit_font(ttl, A["type"]["h2"], w - 80)
+            out.append((t1, (40.0, dy + voy + 34 + A["type"]["label"] * 1.5, w - 80, tf0 * 1.2), "l", 40 + text_w(ttl, tf0) + 24))
+        for i, it in enumerate(items):
+            tf = fit_font(it["text"], A["type"]["h2"], w - 174)
+            out.append((it["f"], (40.0, dy + voy + vt + i * vih, w - 80, 70.0), "l", 94 + text_w(it["text"], tf) + 24))
+    elif prim == "chapter":
+        tf, ty = chapter_geom(A, st.get("title") or "", w, h)
+        out.append((t1 + 6, (56.0, ty + dy, text_w(st.get("title") or "", tf), tf * 1.22), "n"))
+    elif prim == "mood" and not (d.get("img") or {}).get("bleed") and body:
+        out.append((t1, body[0][0], "c"))
+    elif prim == "evidence":
+        n = len(d.get("imgs") or [])
+        for r in tail(n)[:1]:
+            out.append((t1, r, "c"))
+    return out
+
+
+def close_shot(rect, anchor, A, z_lo=0.0, dims=None, need=None):
+    """P4 特写：焦点占安全区宽或高 ≥ closeFill；放不下就按 anchor 裁切到 closeFit。返回 (cx, cy, z, 占比) 或 None"""
+    S = SPEC["shot"]
+    sw, sh = dims or (A["safe"]["w"], A["safe"]["h"])  # 9:16 内容盒内特写按裁切盒（内容盒）尺寸算
+    x, y, w, h = rect
+    frac = max(w / sw, h / sh, 1e-6)
+    zmin = max(S["close"][0], S["closeFill"] / frac, z_lo)
+    if zmin > S["close"][1] + 1e-6:
+        return None
+    zfit = S["closeFit"] * min(sw / max(w, 1), sh / max(h, 1))
+    if anchor == "n" and zfit < zmin:  # solo 巨型主体：整句必须完整入画
+        return None
+    if zfit < zmin and anchor != "l":  # 焦点本身就比画面大（整张证物图）：裁切推到 closeCrop
+        z = max(zmin, S["closeCrop"])
+    elif anchor == "l":  # 行式条目（徽章 + 文字在左）：允许裁掉右侧留白，直接推到 closePref，但文字（need）必须完整
+        z = max(zmin, S["closePref"])
+        if need:
+            z = min(z, S["closeFit"] * sw / need)
+            if z < zmin - 1e-6:
+                return None
+    else:
+        z = max(zmin, min(S["closePref"], zfit))
+    z = min(z, S["close"][1])
+    w2, h2 = min(w, S["closeFit"] * sw / z), min(h, S["closeFit"] * sh / z)
+    x2 = x if anchor == "l" else x + (w - w2) / 2
+    y2 = y + (h - h2) / 2
+    return x2 + w2 / 2, y2 + h2 / 2, round(z, 3), max(w2 * z / sw, h2 * z / sh)
 
 
 # ───────────── 字幕逐字时间轴（与 V10 cue_char_frame 同一算法，返回绝对帧） ─────────────
@@ -855,14 +1050,26 @@ class Compiler:
             p["rect"] = {"x": c * (W + gx), "y": page * (PH + A["pageGap"]) + r * (H + gy), "w": W, "h": H}
             idx += 1
         cam = SPEC["camera"]
+        TR = SPEC["trans"]
+        tr_used, tr_prev = {}, None
         for k, p in enumerate(pre):
             if k == 0:
                 p["t0"] = p["t1"] = 0
+                p["trans"] = None
             else:
-                p["t0"] = max(pre[k - 1]["f0"] + 8, p["f0"] - cam["lead"])
-                p["t1"] = min(p["t0"] + (cam["pageMove"] if p["pageTurn"] else cam["move"]), p["f1"] - 24)
+                # P4 过场池：翻页固定 page，其余在 pool 里按"用得最少 + 不与上一次相同"轮换（相邻永不重样）
+                if p["pageTurn"]:
+                    tr = "page"
+                else:
+                    tr = min([c for c in TR["pool"] if c != tr_prev], key=lambda c: (tr_used.get(c, 0), TR["pool"].index(c)))
+                tr_used[tr] = tr_used.get(tr, 0) + 1
+                tr_prev = p["trans"] = tr
+                lead = TR["flashLead"] if tr == "flash" else cam["lead"]
+                p["t0"] = max(pre[k - 1]["f0"] + 8, p["f0"] - lead)
+                p["t1"] = min(p["t0"] + TR["dur"][tr], p["f1"] - 24)
         # ── 构建站点数据（P1：先分配证物挂件，文字区宽度随之收窄；挂件后放不下就撤掉挂件重排） ──
         self.assign_exhibits(pre)
+        self.assign_rhythm(pre)
         self._ev_hist, self._ev_last = [], {}
         stations = []
         for k, p in enumerate(pre):
@@ -875,6 +1082,12 @@ class Compiler:
                 p["exhibit"] = None
                 st = self.build(k, p)
             stations.append(st)
+        self._vcount = 0
+        for k, (st, p) in enumerate(zip(stations, pre)):
+            self.p4_post(k, st, p)
+            fs = [fit_font(t[0], t[1], t[2]) for t in p["texts"] if t[0]]
+            p["_stxt"] = p.get("_stxt") or (min(fs) if fs else self.A["type"]["h2"])
+        self._pre = pre
         for k, (st, p) in enumerate(zip(stations, pre)):
             st["cam"] = self.frame_cam(k, st, p)
         impacts, sfx = self.events(stations)
@@ -882,9 +1095,10 @@ class Compiler:
         plan = {
             "engine": "v2", "episode": self.ep.name, "aspect": self.aspect, "world": self.world, "fps": FPS,
             "durationInFrames": total, "stations": stations, "impacts": impacts, "sfx": sfx,
-            "theme": self.world, "wall": self.wall_pools(stations, assets), "assets": assets, "primsV": 3,
+            "theme": self.world, "wall": self.wall_pools(stations, assets), "assets": assets, "primsV": 4,
         }
         self.gates(plan, pre)
+        self.p4_gates(plan, pre)
         return plan, pre
 
     # ── P1：素材预算（纯文字站点挂一张口播点名的证物；未上屏素材优先） ──
@@ -1016,42 +1230,149 @@ class Compiler:
         mf = self.A["minFont"]
         return any(t[0] and fit_font(t[0], t[1], t[2]) < mf for t in p["texts"])
 
-    # ── P1：镜头自动取景 + 句级重瞄 ──
+    # ── P4：节奏语法（solo 单点满屏快切 / reveal 全在场逐条点亮 / reverse 倒叙暴击；同节奏最多连续 maxRun 站） ──
+    RH_FORCE = {"mood": "solo", "chapter": "solo", "evidence": "reveal", "burst": "reveal", "flow": "reveal", "bars": "reveal"}
+    RH_FLEX = {"notes": ("solo", "reveal"), "checklist": ("solo", "reverse", "reveal"), "verdict": ("solo", "reverse", "reveal"), "contrast": ("solo", "reverse", "reveal")}
+
+    def slam_text(self, p):
+        """reverse 到站先砸的字：verdict 用定性印章，否则用主结论标题；含数字的一律不用（不剧透未念到的数值）→ 都含数字则该站不能倒叙"""
+        data = p["C"].get(p["prim"]) or {}
+        cands = []
+        if p["prim"] == "verdict" and data.get("stamp"):
+            cands.append(data["stamp"].get("text") or "")
+        cands.append(p["title"] or "")
+        for t in cands:
+            if t and not NUM.search(t) and vlen(t) <= 9:
+                return t
+        return None
+
+    def assign_rhythm(self, pre):
+        R = SPEC["rhythm"]
+        mr = R["maxRun"]
+        flex_total = max(1, sum(p["f1"] - p["f0"] for p in pre if p["prim"] in self.RH_FLEX))
+        used, seq, flex_done = {}, [], 0
+        for k, p in enumerate(pre):
+            prim, dur = p["prim"], p["f1"] - p["f0"]
+            if prim in self.RH_FORCE:
+                r = self.RH_FORCE[prim]
+            else:
+                opts = list(self.RH_FLEX.get(prim, ("reveal",)))
+                if p.get("exhibit"):  # 用户拍板：solo 必须真满屏 → 带挂件的站不进 solo（挂件常驻半屏）
+                    opts = [o for o in opts if o != "solo"]
+                if "reverse" in opts and not self.slam_text(p):
+                    opts.remove("reverse")
+
+                def score(c):
+                    t = 0
+                    for x in reversed(seq):
+                        if x != c:
+                            break
+                        t += 1
+                    la = 0
+                    for q in pre[k + 1:]:
+                        if self.RH_FORCE.get(q["prim"]) != c:
+                            break
+                        la += 1
+                    sc = 100.0 if t + 1 + la > mr else 0.0
+                    tgt = {"solo": R["soloMin"], "reverse": R["reverseMin"]}.get(c, 0.0)
+                    sc -= 4 * max(0.0, tgt * (flex_done + dur) / flex_total - used.get(("flex", c), 0) / flex_total)
+                    sc += 0.6 if seq and seq[-1] == c else 0.0
+                    return sc + 0.2 * opts.index(c)
+
+                r = min(opts, key=score)
+                used[("flex", r)] = used.get(("flex", r), 0) + dur
+                flex_done += dur
+            seq.append(r)
+            used[r] = used.get(r, 0) + dur
+            p["rhythm"] = r
+        self.rhythm_used = used
+
+    def p4_post(self, k, st, p):
+        """P4 站点标注：节奏 / 过场 / 章节色温 / 交互区限位；solo 子画面表、reverse 先砸字、verdict 左右交替"""
+        A, S, T_ = self.A, SPEC["shot"], self.A["type"]
+        d, prim = st["d"], st["prim"]
+        st["rhythm"] = p.get("rhythm") or "reveal"
+        st["tone"] = int(p["page"] % 2)
+        if k:
+            st["trans"] = p["trans"]
+        Z = A.get("zone")
+        if Z:
+            cxs = A["safe"]["x"] + A["safe"]["w"] / 2
+            st["zl"] = [round(st["rect"]["x"] + PAD + content_box(A, True)[0], 1), Z["x"] - S["zoneMargin"] - cxs]
+        exh = bool(d.get("exhibit")) and prim in TEXT_PRIMS
+        CW, CH = content_box(A, True, exh)
+        t1 = st["t1"] if k else 0
+        if prim == "verdict":
+            d["alt"] = self._vcount % 2
+            self._vcount += 1
+        if st["rhythm"] == "solo" and prim in self.RH_FLEX:
+            if prim == "notes":
+                shots = [{"f": it["f"], "big": it["value"], "small": it.get("label") or "", "num": True} for it in d.get("items") or []]
+            elif prim == "checklist":
+                shots = [{"f": it["f"], "big": it["text"], "small": CHECK_STAMP[it["state"]], "state": it["state"]} for it in d.get("items") or []]
+            elif prim == "verdict":
+                shots = [{"f": it["f"], "big": it["text"], "small": ""} for it in d.get("items") or []]
+                if d.get("stamp"):
+                    shots.append({"f": d["stamp"]["f"], "big": d["stamp"]["text"], "small": "", "stamp": True})
+            else:
+                shots = [{"f": d[k_]["f"], "big": d[k_]["value"], "small": d[k_].get("label") or "", "num": True, "side": k_[0].upper()} for k_ in ("left", "right") if d.get(k_)]
+            shots.sort(key=lambda x: x["f"])
+            d["solo"] = shots
+            G4 = solo_geom(A, CW, CH)
+            vis = [fit_font(st.get("title") or "", T_["h2"], CW)] if st.get("title") else []
+            for sh in shots + [{"big": st.get("title") or "", "small": st.get("sub") or ""}]:
+                if sh["big"]:  # 巨型主体按实际适配字号登记（只查 ≥ minFont；不报"被缩小"）
+                    p["texts"].append((sh["big"], fit_font(sh["big"], G4["big"], G4["bw"]), G4["bw"], "solo", False, False, None, None))
+                    vis.append(fit_font(sh["big"], G4["big"], G4["bw"]))
+                if sh.get("small"):
+                    p["texts"].append((sh["small"], G4["small"], G4["bw"], "solo.small", False, False, None, None))
+                    vis.append(fit_font(sh["small"], G4["small"], G4["bw"]))
+            p["_stxt"] = min(vis) if vis else None  # solo 只渲染标题 + 子画面，原语原排版文字不上屏（不拖累大景字号下限）
+        elif st["rhythm"] == "reverse":
+            txt = self.slam_text(p)
+            bw_ = CW * S["slamBox"]["land" if A["w"] > A["h"] else "port"]
+            fs = fit_font(txt, T_["hero"] * 1.15, bw_)
+            bd = max(5.0, fs * 0.07)
+            rw, rh = text_w(txt, fs) + fs * 0.8 + 2 * bd, fs * 1.44 + 2 * bd
+            f0 = int(t1 + 2)
+            cues = [it["f"] for key in ("items", "rows") for it in d.get(key) or []] + [d[key]["f"] for key in ("left", "right") if d.get(key)]
+            until = max(f0 + 24, min(f0 + S["slamHold"], (min(cues) - 2) if cues else 10 ** 9))
+            until = int(min(until, st["f1"] - 40))
+            if prim == "verdict" and d.get("stamp") and d["stamp"]["text"] == txt:
+                items = d.get("items") or []
+                _vt, _vih, ss, sy, voy, _ph = verdict_geom(len(items), A, CW, CH, txt)
+                to = [round(CW * (0.66 if d.get("alt") else 0.55), 1), round(voy + sy, 1), round(ss, 1)]
+                d["stamp"]["f"] = f0  # 定性印章提前砸（用户拍板允许）；条目数值仍按字幕 cue
+            else:
+                ts = T_["label"] * 1.5
+                to = [round(CW - (text_w(txt, ts) + ts * 0.8) / 2 - 16, 1), round(ts * 0.9, 1), round(ts, 1)]
+            d["slam"] = {"f": f0, "until": until, "text": txt, "font": round(fs, 1),
+                         "box": [round((CW - rw) / 2, 1), round((CH - rh) / 2, 1), round(rw, 1), round(rh, 1)], "to": to}
+            p["texts"].append((txt, fs, 1e9, "slam", False, False, None, None))
+
+    # ── P4：景别导演层（P1 取景 = 中景 M；每站 2~3 个子镜头 W / M / C 跳级，>shortSec 的站按句切；子镜头内保留 P1 句级微重瞄） ──
     def frame_cam(self, k, st, p):
-        A, F = self.A, SPEC["frame"]
+        A, F, S, E = self.A, SPEC["frame"], SPEC["shot"], SPEC["evidence"]
         land = A["w"] > A["h"]
+        zone = bool(A.get("zone"))
         r = st["rect"]
         ox, oy = r["x"] + PAD, r["y"] + PAD
-        (bx, by, bw, bh), foci, _els = l1_geom(st, A)
+        (bx, by, bw, bh), foci, els = l1_geom(st, A)
         wb = (ox + bx, oy + by, bw, bh)
+        els_w = [((ox + e[0], oy + e[1], e[2], e[3]), fo) for e, fo in els]
         rc = (r["x"] + r["w"] / 2, r["y"] + r["h"] / 2)
         t1 = st["t1"] if k else 0
+        f1 = st["f1"]
         box = [round(v, 1) for v in wb]
-        if st["prim"] in ("evidence", "burst"):
-            # 证物 / 爆炸：机位不平移（交互区 / 红线 4 门禁按站点中心复算），只在字幕句首与空档做 ±beatZoom 的纯推拉呼吸，
-            # 与透镜推镜 / 荧光笔 / 炸开聚拢这些站内事件一起保证 G-BEAT
-            ev = [m["f"] for m in st["d"].get("marks") or []] + ([st["d"]["push"]["at"], st["d"]["push"]["release"]] if st["d"].get("push") else [])
-            if st["prim"] == "burst":
-                ev += [st["d"]["boom"], st["d"]["gather"], st["d"]["gather"] + SPEC["burst"]["gatherDur"]]
-            lo, hi = t1 + 12, st["f1"] - 14
-            cand = sorted({jround(float(ln["start"]) * FPS) for ln in p["T"].lines if lo <= jround(float(ln["start"]) * FPS) <= hi})
-            beats = []
-            for f in cand:
-                if all(abs(f - e) >= F["beatMinSep"] for e in ev + beats):
-                    beats.append(f)
-            while True:
-                edges = sorted(set([t1, st["f1"] + 4] + [e for e in ev if t1 <= e <= st["f1"]] + beats))
-                j = max(range(len(edges) - 1), key=lambda q: edges[q + 1] - edges[q])
-                mid = (edges[j] + edges[j + 1]) // 2
-                if edges[j + 1] - edges[j] <= F["beatGapSec"] * FPS or not (lo <= mid <= hi):
-                    break
-                beats.append(mid)
-            keys = [{"f": t1, "cx": rc[0], "cy": rc[1], "z": 1.0}]
-            for j, f in enumerate(sorted(beats)):
-                keys.append({"f": int(f), "cx": rc[0], "cy": rc[1], "z": round(1 + F["beatZoom"] * (1 if j % 2 == 0 else 0), 4)})
-            return {"keys": keys, "box": box}
-        bleed = st["prim"] == "mood" and (st["d"].get("img") or {}).get("bleed")
-        if bleed:
+        d, prim = st["d"], st["prim"]
+        ev_like = prim in ("evidence", "burst")
+        bleed = prim == "mood" and (d.get("img") or {}).get("bleed")
+        fixed = ev_like or bleed  # 证物 / 爆炸 / 出血 mood：机位不平移（红线 4 / 交互区门禁按站点中心复算）
+        solo = st.get("rhythm") == "solo" and bool(d.get("solo"))
+        slam_ = d.get("slam") if st.get("rhythm") == "reverse" else None
+        mf = A["minFont"]
+        stxt = p.get("_stxt") or A["type"]["h2"]
+        if fixed:
             z0, c0 = 1.0, rc
         else:
             tw, th_ = A["safe"]["w"] - 2 * F["margin"], A["safe"]["h"] - 2 * F["margin"]
@@ -1059,9 +1380,9 @@ class Compiler:
             c0 = (wb[0] + bw / 2, wb[1] + bh / 2) if land else (rc[0], wb[1] + bh / 2)
 
         def clamp(cx, cy, z):
-            if bleed:
+            if fixed:
                 return cx, cy
-            zz = z * (1 + SPEC["camera"]["driftZoom"])  # 含整段慢推：L1 主体任何时刻都不出安全区（旧版用满屏边余量 → 挂件右缘出画）
+            zz = z * (1 + SPEC["camera"]["driftZoom"])
             hw = A["safe"]["w"] / 2 / zz
             hh = A["safe"]["h"] / 2 / zz
             if land:
@@ -1072,40 +1393,204 @@ class Compiler:
             return cx, cy
 
         c0 = clamp(c0[0], c0[1], z0)
-        lo, hi = t1 + 12, st["f1"] - 14
-        raw = [(f, (ox + x, oy + y)) for f, x, y in foci] + [(jround(float(ln["start"]) * FPS), None) for ln in p["T"].lines]
-        raw = sorted([c for c in raw if lo <= c[0] <= hi], key=lambda c: (c[0], c[1] is None))
-        beats = []
-        for f, foc in raw:
-            if beats and f - beats[-1][0] < F["beatMinSep"]:
-                if foc is not None and beats[-1][1] is None:
-                    beats[-1] = (f, foc)
-                continue
-            beats.append((f, foc))
-        gap = F["beatGapSec"] * FPS
-        while True:  # 填空：任意两次事件间隔 ≤ beatGapSec（到站 → 首个重瞄 → … → 下一站到站）
-            edges = [t1] + [b[0] for b in beats] + [st["f1"] + 4]
-            worst = max(range(len(edges) - 1), key=lambda j: edges[j + 1] - edges[j])
-            if edges[worst + 1] - edges[worst] <= gap:
-                break
-            mid = (edges[worst] + edges[worst + 1]) // 2
-            if not (lo <= mid <= hi):
-                break
-            beats.append((mid, None))
-            beats.sort(key=lambda b: b[0])
-        keys = [{"f": t1, "cx": round(c0[0], 1), "cy": round(c0[1], 1), "z": round(z0, 4)}]
-        for j, (f, foc) in enumerate(beats):
-            z = z0 * (1 + F["beatZoom"] * (1 if j % 2 == 0 else 0))  # 逐拍推 / 回交替 ±beatZoom（旧式累加后两拍几乎同倍率，竖屏只能纵移时等于没动）
-            if foc is not None:
-                tx, ty = c0[0] + (foc[0] - c0[0]) * F["beatShift"], c0[1] + (foc[1] - c0[1]) * F["beatShift"]
+        z0 = round(z0, 4)
+        Mshot = ("M", round(c0[0], 1), round(c0[1], 1), z0, None)
+        landed = t1 - 10 + E["enterBy"][d.get("variant", "drop")] if prim == "evidence" else None
+        # 证物：大景里先完整展示全貌（≥ fullViewMin，红线 4），透镜推镜站在推镜起点前 2 帧推回中景，与透镜同步；无透镜站落定即回中景
+        m_at = (max(landed + E["fullViewMin"], d["push"]["at"] - 2) if d.get("push") else max(landed, t1 + 14)) if prim == "evidence" else None
+        fr_list = [(q[0], (ox + q[1][0], oy + q[1][1], q[1][2], q[1][3]), q[2], q[3] if len(q) > 3 else None) for q in focus_rects(st, A, els)]
+        slam_rect = None
+        if slam_:
+            dy_ = exhibit_dy(A) if (d.get("exhibit") and prim in TEXT_PRIMS) else 0.0
+            sx_, sy_, sw_, sh_ = slam_["box"]
+            slam_rect = (ox + sx_, oy + dy_ + sy_, sw_, sh_)
+        upz = None
+        if bleed:
+            im, Mo = d["img"], SPEC["mood"]
+            upz = max((A["w"] + 2 * Mo["bleedMargin"]) / im["size"][0], (A["h"] + 2 * Mo["bleedMargin"]) / im["size"][1])
+
+        def ok_ratio(z, zp):
+            return zp is None or max(z, zp) / min(z, zp) >= S["jump"] - 1e-6
+
+        def wide(f):
+            """大景：0.72~0.85，且 ≤ M / jump（保证能跳回中景）；正文字号 × z ≥ minFont（label 层豁免）；L1 覆盖 ≥ coverW。
+            到站大景另按过场下沉复核：上一站 / 本站正文在过场最低点也 ≥ minFont（page dip 0.14 / 甩镜 0.06）"""
+            if bleed:
+                return None
+            lo = max(S["wide"][0], mf / stxt)
+            if f == t1 and k:
+                tr = st.get("trans")
+                dip = SPEC["camera"]["pageDip"] if tr == "page" else SPEC["camera"]["dip"] if tr in ("whip", "vwhip") else 0.0
+                pair = min(stxt, self._pre[k - 1].get("_stxt") or stxt)
+                lo = max(lo, mf / (pair * (1 - dip)) * 2 - (self._pre[k - 1].get("_zend") or 1.0))
+            hi = min(S["wide"][1], z0 / S["jump"])
+            cx, cy = rc if ev_like else ((wb[0] + bw / 2, wb[1] + bh / 2) if land else (rc[0], wb[1] + bh / 2))
+            z = lo
+            while z <= hi + 1e-6:
+                if cover_at(els_w, cx, cy, z, f, A) >= S["coverW"]:
+                    return ("W", round(cx, 1), round(cy, 1), round(z, 3), None)
+                z += 0.01
+            return None
+
+        def close(f, zp, rect=None, anchor="c", need=None):
+            """特写：1.6~2.2，焦点占安全区 ≥ closeFill；证物：透镜推镜站不叠、中景全貌 ≥ fullViewMin 后才推。
+            9:16（有交互区）：相机不动（保持中景），改为"内容盒内特写"——站点内容在自身内容盒（右缘 ≤ 交互区左缘）里裁切放大，返回 inner"""
+            if prim == "evidence" and (d.get("push") or f < m_at + E["fullViewMin"]):
+                return None
+            if prim == "burst":
+                return None
+            if bleed:
+                z = max(S["close"][0], (zp or 1) * S["jump"] / (z0 if zone else 1))
+                if z > S["close"][1] or upz * z > SPEC["mood"]["maxUpscale"]:
+                    return None
+                if zone:  # 9:16 出血 mood：只推照片层（标题不动，交互区安全）
+                    return ("C", Mshot[1], Mshot[2], round(z0 * z, 3), {"iz": round(z, 3), "ix": 0.0, "iy": 0.0})
+                return ("C", round(rc[0], 1), round(rc[1], 1), round(z, 3), None)
+            if rect is None:  # 对准当前口播的焦点（刚揭晓 / 正在点亮的那一个）；放不下就退到上一个已揭晓的焦点
+                cands = [(x[1], x[2], x[3]) for x in sorted([x for x in fr_list if x[0] <= f + 6], key=lambda x: -x[0])]
+                if solo:  # solo：屏上只有当前子画面，不能退到已切走的旧主体
+                    cands = cands[:1]
             else:
-                sg = 1 if j % 2 == 0 else -1
-                ex_w = A["w"] if bleed else bw
-                ex_h = A["h"] if bleed else bh
-                tx, ty = c0[0] + sg * F["beatAlt"][0] * ex_w, c0[1] - sg * F["beatAlt"][1] * ex_h
-            tx, ty = clamp(tx, ty, z)
-            keys.append({"f": int(f), "cx": round(tx, 1), "cy": round(ty, 1), "z": round(z, 4)})
-        return {"keys": keys, "box": box}
+                cands = [(rect, anchor, need)]
+            cs = None
+            for rect, anchor, need in cands:
+                cs = close_shot(rect, anchor, A, (zp or 0) * S["jump"] / (z0 if zone else 1), content_box(A, True) if zone else None, need)
+                if cs:
+                    break
+            if not cs:
+                return None
+            last_try[0] = rect
+            cx, cy, z, _occ = cs
+            if zone:
+                return ("C", Mshot[1], Mshot[2], round(z0 * z, 3), {"iz": z, "ix": round(cx - ox, 1), "iy": round(cy - oy, 1)})
+            if cover_at(els_w, cx, cy, z, f, A) < SPEC["frameGate"]["coverMin"] + 0.02:
+                return None
+            return ("C", round(cx, 1), round(cy, 1), z, None)
+
+        last_c, last_try = [None], [None]
+
+        # ── 子镜头边界：solo 子画面 / reverse 退回 / 证物落定 / 爆炸聚拢（强制）+ 焦点 cue + 字幕句首 ──
+        lines = sorted({jround(float(ln["start"]) * FPS) for ln in p["T"].lines})
+        lo_b, hi_b = t1 + 12, f1 - S["tail"]
+        forced = set()
+        if solo:
+            forced |= {sh["f"] for sh in d["solo"]}
+        if slam_:
+            forced.add(slam_["until"])
+        if prim == "evidence":
+            forced.add(m_at)
+        if prim == "burst":
+            forced.add(d["gather"])
+        cues = {x[0] for x in fr_list}
+        # 节拍网格：子镜头 ≈ paceSec（2.0s 采样每次都落在"下一个镜头"），网格点就近吸附到 ±snapSec 内的焦点 cue / 字幕句首；
+        # 强制边界（solo 子画面 / reverse 退回 / 证物落定 / 爆炸聚拢）优先，网格从它重新起算
+        pace, snap, minF = S["paceSec"] * FPS, S["snapSec"] * FPS, S["minSec"] * FPS
+        soft = sorted(x for x in cues | set(lines) if lo_b <= x <= hi_b)
+        fq = sorted(x for x in forced if lo_b <= x <= hi_b)
+        picked, cur = [], t1
+        while True:
+            tgt = cur + pace
+            nf = [x for x in fq if x > cur + 11]
+            if nf and nf[0] <= tgt + snap:
+                c_ = nf[0]
+                if c_ - cur < minF and picked and picked[-1] not in forced:
+                    picked[-1] = c_
+                else:
+                    picked.append(c_)
+                cur = c_
+                continue
+            if tgt > hi_b:
+                break
+            near = [x for x in soft if abs(x - tgt) <= snap and x - cur >= minF]
+            c_ = min(near, key=lambda x: abs(x - tgt)) if near else int(round(tgt))
+            picked.append(c_)
+            cur = c_
+        if prim == "evidence" and d.get("push"):  # 透镜推镜进行中不切相机（不叠特写、不打断推镜）
+            picked = [c for c in picked if not (d["push"]["at"] - 2 < c < d["push"]["release"] + E["releaseDur"])]
+        # ── 景别序列 ──
+        if slam_ and not zone:
+            sh0 = close(t1, None, slam_rect, "c")
+        elif bleed:
+            sh0 = None
+        else:
+            sh0 = wide(t1)
+        shots = [(t1,) + (sh0 or Mshot)]
+        for b in picked:
+            pc, pz = shots[-1][1], shots[-1][4]
+            if solo:  # 子画面硬切 + 大景 ↔ 巨型主体特写直跳（猫学长式），中景兜底
+                order = {"W": ["C", "M"], "M": ["C", "W"], "C": ["W", "M"]}[pc]
+            elif slam_ and b == slam_["until"]:
+                order = ["M", "W"]
+            elif (prim == "evidence" and b == m_at) or (prim == "burst" and b == d["gather"]):
+                order = ["M"]
+            elif prim == "evidence" and b < m_at:  # 落定前：大景 / 中景都是完整全貌（红线 4），只在二者间切
+                order = ["M", "W"] if pc == "W" else ["W", "M"]
+            else:  # 优先 大景 ↔ 特写 直跳（2.5× 落差），中景作兜底
+                order = {"W": ["C", "M"], "M": ["C", "W"], "C": ["W", "M"]}[pc]
+            for c in order:
+                cand = Mshot if c == "M" else wide(b) if c == "W" else close(b, pz)
+                if cand and cand[0] != pc and ok_ratio(cand[3], pz):
+                    shots.append((b,) + cand)
+                    if cand[0] == "C":
+                        last_c[0] = last_try[0]  # 下一个特写换一个焦点（轮切不同条目）
+                    break
+
+        def cut_of(j, cls, pc):
+            if solo:
+                return 0
+            if cls == "C":
+                return 0 if (k + j) % 2 else S["push"]
+            if cls == "W":
+                return 0
+            return S["pull"] if pc == "C" else S["push"]
+
+        keys = []
+        bw_c, bh_c = content_box(A, True)
+        for j, (fa, cls, cx, cy, ze, inn) in enumerate(shots):
+            z = round(ze / inn["iz"], 4) if inn else ze  # 9:16 内容盒内特写：相机保持中景，放大量记在 iz
+            kk = {"f": int(fa), "cx": cx, "cy": cy, "z": z, "shot": cls}
+            if zone:
+                kk.update(inn or {"iz": 1.0, "ix": round(bw_c / 2, 1), "iy": round(bh_c / 2, 1)})
+            if j:
+                kk["cut"] = cut_of(j, cls, shots[j - 1][1])
+            keys.append(kk)
+            inner = {q: kk[q] for q in ("iz", "ix", "iy")} if zone else {}
+            fb = shots[j + 1][0] if j + 1 < len(shots) else f1 + 4
+            lo, hi = fa + max(F["beatMinSep"], kk.get("cut", 0) + 4), fb - F["beatDur"] - 4
+            raw = [(f_, (ox + x_, oy + y_)) for f_, x_, y_ in foci] + [(l_, None) for l_ in lines]
+            raw = sorted([c for c in raw if lo <= c[0] <= hi], key=lambda c: (c[0], c[1] is None))
+            beats = []
+            for f_, foc in raw:
+                if beats and f_ - beats[-1][0] < F["beatMinSep"]:
+                    if foc is not None and beats[-1][1] is None:
+                        beats[-1] = (f_, foc)
+                    continue
+                beats.append((f_, foc))
+            gap = F["beatGapSec"] * FPS
+            while True:  # 子镜头内填空：任意两次事件间隔 ≤ beatGapSec
+                edges = [fa] + [b_[0] for b_ in beats] + [fb]
+                wq = max(range(len(edges) - 1), key=lambda q: edges[q + 1] - edges[q])
+                if edges[wq + 1] - edges[wq] <= gap:
+                    break
+                mid = (edges[wq] + edges[wq + 1]) // 2
+                if not (lo <= mid <= hi):
+                    break
+                beats.append((mid, None))
+                beats.sort(key=lambda b_: b_[0])
+            for q, (f_, foc) in enumerate(beats):
+                zz = z * (1 + F["beatZoom"] * (1 if q % 2 == 0 else 0))
+                if cls == "M" and not fixed:
+                    if foc is not None:
+                        tx, ty = cx + (foc[0] - cx) * F["beatShift"], cy + (foc[1] - cy) * F["beatShift"]
+                    else:
+                        sg = 1 if q % 2 == 0 else -1
+                        tx, ty = cx + sg * F["beatAlt"][0] * bw, cy - sg * F["beatAlt"][1] * bh
+                    tx, ty = clamp(tx, ty, zz)
+                else:
+                    tx, ty = cx, cy
+                keys.append({"f": int(f_), "cx": round(tx, 1), "cy": round(ty, 1), "z": round(zz, 4), **inner})
+        p["_zend"] = shots[-1][4] / (shots[-1][5]["iz"] if shots[-1][5] else 1)
+        return {"keys": keys, "box": box, "seq": " ".join(f"{s_[1]}{s_[4]:.2f}" for s_ in shots)}
 
     # ── P1：素材利用率 + L0 素材墙 ──
     def asset_stats(self, stations):
@@ -1370,6 +1855,11 @@ class Compiler:
             if d.get("stamp"):
                 cand.append((d["stamp"]["f"], "pop", 0.36, 3))
                 impacts.append(d["stamp"]["f"])
+            if d.get("slam"):  # P4 reverse：到站先砸
+                cand.append((d["slam"]["f"], "pop", 0.4, 4))
+                impacts.append(d["slam"]["f"])
+            for sh in d.get("solo") or []:  # P4 solo：每次切子画面一记短促 tick
+                cand.append((sh["f"], "tick", 0.3, 1))
             if d.get("push"):
                 cand.append((d["push"]["at"], "glide", 0.22, 2))
             for m in d.get("marks") or []:
@@ -1501,6 +1991,82 @@ class Compiler:
                 if full < SPEC["evidence"]["fullViewMin"]:
                     self.errors.append(f"{s['id']}: burst 聚拢后核心图全貌只有 {full}f < {SPEC['evidence']['fullViewMin']}f")
 
+    def p4_gates(self, plan, pre):
+        """P4 编译期门禁：过场低字号（真实镜头曲线）/ 大景字号 / 子镜头跳级 / 证物红线 4 / 9:16 交互区逐帧投影 / 节奏连跑 / 过场池 / reverse 不剧透"""
+        A, st, total = self.A, plan["stations"], plan["durationInFrames"]
+        S, R = SPEC["shot"], SPEC["rhythm"]
+        mf = A["minFont"]
+        lowmax = SPEC["camera"]["maxLowFontFrames"]
+        stxt = {s["id"]: p["_stxt"] for p, s in zip(pre, st)}
+        for k in range(1, len(st)):
+            s, prev = st[k], st[k - 1]
+            m = min(stxt[s["id"]], stxt[prev["id"]])
+            low = sum(1 for f in range(s["t0"], s["t1"]) if m * cam_at(f, st)[2] < mf - 1e-6)
+            if low > lowmax:
+                self.errors.append(f"{s['id']}: 过场 {trans_of(s)} 有 {low} 帧正文字号低于 {mf}px（上限 {lowmax}）")
+        for s in st:
+            keys = s["cam"]["keys"]
+            shots = [kk for kk in keys if kk.get("shot")]
+            for kk in keys:
+                if kk["z"] * stxt[s["id"]] < mf - 1e-6:
+                    self.errors.append(f"{s['id']}: 镜头 z{kk['z']:.2f}@{kk['f']} 正文 {stxt[s['id']]:.0f}px → {kk['z'] * stxt[s['id']]:.0f}px < {mf}px")
+                    break
+            for a_, b_ in zip(shots, shots[1:]):
+                za, zb = a_["z"] * a_.get("iz", 1), b_["z"] * b_.get("iz", 1)  # 有效景别 = 相机 z × 内容盒内放大
+                if a_["shot"] == b_["shot"] or max(za, zb) / min(za, zb) < S["jump"] - 1e-3:
+                    self.errors.append(f"{s['id']}: 子镜头 {a_['shot']}{za:.2f}→{b_['shot']}{zb:.2f} 未跳级（< {S['jump']}×）")
+            if s["prim"] == "evidence":
+                landed = s["t1"] - 10 + SPEC["evidence"]["enterBy"][s["d"].get("variant", "drop")]
+                for kk in shots:
+                    if kk["shot"] == "C" and (s["d"].get("push") or kk["f"] - landed < SPEC["evidence"]["fullViewMin"]):
+                        self.errors.append(f"{s['id']}: 证物相机特写 @{kk['f']} 违反红线 4（透镜推镜站或全貌 < {SPEC['evidence']['fullViewMin']}f）")
+        Z = A.get("zone")
+        if Z:
+            if any(kk["z"] > 1.05 for s in st for kk in s["cam"]["keys"]):
+                self.errors.append(f"{self.aspect} 出现相机推近 > 1.05×（交互区红线：竖屏特写只能在内容盒内放大）")
+            cxs = A["safe"]["x"] + A["safe"]["w"] / 2
+            bad = {}
+            for f in range(0, total, 2):
+                cx, _cy, z, i, pi = cam_at(f, st)
+                for q in [i] + ([pi] if pi is not None else []):
+                    if cxs + (st[q]["zl"][0] - cx) * z > Z["x"] + 0.5:
+                        bad.setdefault(st[q]["id"], f)
+            for sid, f in bad.items():
+                self.errors.append(f"{sid}: 第 {f} 帧文字区右缘投影进入 {self.aspect} 右侧交互区（x>{Z['x']}）")
+        run = 1
+        for k in range(1, len(st)):
+            run = run + 1 if st[k]["rhythm"] == st[k - 1]["rhythm"] else 1
+            if run > R["maxRun"]:
+                flex = any(st[q]["prim"] in self.RH_FLEX for q in range(k - run + 1, k + 1))
+                (self.errors if flex else self.warns).append(f"{st[k]['id']}: 节奏 {st[k]['rhythm']} 连续 {run} 站（上限 {R['maxRun']}）{'' if flex else '（全是固定节奏原语，仅提示）'}")
+        trs = [trans_of(s) for s in st[1:]]
+        for k in range(1, len(trs)):
+            if trs[k] == trs[k - 1]:
+                self.errors.append(f"{st[k + 1]['id']}: 过场 {trs[k]} 与上一次相同")
+        if len(set(trs)) < SPEC["frameGate"]["cutMin"]:
+            self.errors.append(f"全片只用了 {len(set(trs))} 种过场（≥{SPEC['frameGate']['cutMin']}）")
+        for s in st:
+            sl = s["d"].get("slam")
+            if sl and NUM.search(sl["text"]):
+                self.errors.append(f"{s['id']}: reverse 先砸的「{sl['text']}」含数字（会剧透未念到的数值）")
+        ru = getattr(self, "rhythm_used", {})
+        ft = max(1, sum(v for kk, v in ru.items() if isinstance(kk, tuple)))
+        for c, key in (("solo", "soloMin"), ("reverse", "reverseMin")):
+            sh = ru.get(("flex", c), 0) / ft
+            if sh < R[key]:
+                self.warns.append(f"可轮换原语里 {c} 占 {sh:.0%} < {R[key]:.0%}（受挂件 / 数字标题限制）")
+        cls = {}
+        for s in st:
+            for kk in s["cam"]["keys"]:
+                if kk.get("shot"):
+                    cls[kk["shot"]] = cls.get(kk["shot"], 0) + 1
+        self.p4 = {
+            "rhythm": {c: round(ru.get(c, 0) / total, 3) for c in ("solo", "reveal", "reverse")},
+            "rhythm_flex": {c: round(ru.get(("flex", c), 0) / ft, 3) for c in ("solo", "reveal", "reverse")},
+            "trans": {t: trs.count(t) for t in sorted(set(trs))},
+            "shots": cls,
+        }
+
     def check_numbers(self, sid, slot, txt, T, explicit, src, expr):
         nums = T.nums
         for tok in NUM.findall(txt):
@@ -1538,7 +2104,7 @@ class Compiler:
                 extra += f" ＋挂件 {d['exhibit']['file'][:14]}…（{p.get('exhibit_why', '')}）"
             ck = s.get("cam") or {}
             if ck.get("keys"):
-                extra += f" · 取景 z{ck['keys'][0]['z']:.2f} · 重瞄 {len(ck['keys']) - 1}"
+                extra += f" · {s.get('rhythm', '')} · 过场 {s.get('trans') or '—'} · 景别 {ck.get('seq') or ck['keys'][0]['z']}"
             rows.append(f"| {s['id']} | {s['seg']} | {s['f0'] / FPS:.1f}–{s['f1'] / FPS:.1f}s | {s['prim']} | {'声明' if p['explicit'] else '推断'} | {s['page'] + 1}{'↻' if s['pageTurn'] else ''} | {s['title']} | {extra} |")
         md = [
             f"# V2 编译报告 · `{self.ep.name}` · {self.aspect} · {self.world}",
@@ -1550,6 +2116,8 @@ class Compiler:
             f"- P1 素材：L1 上屏 {plan['assets']['l1']}/{plan['assets']['clips']}（{plan['assets']['ratio']:.0%}）· 挂件 {sum(1 for s in plan['stations'] if s['d'].get('exhibit'))} 站"
             f" · 仅进 L0 墙 {plan['assets'].get('wall_only') or '无'} · 未上屏 {[n for n in plan['assets']['unused'] if n not in (plan['assets'].get('wall_only') or [])] or '无'}",
             f"- 门禁：**{len(self.errors)} ERROR · {len(self.warns)} WARN**",
+            f"- P4 节奏（全片时长）：{getattr(self, 'p4', {}).get('rhythm')} · 可轮换原语内：{getattr(self, 'p4', {}).get('rhythm_flex')}",
+            f"- P4 过场：{getattr(self, 'p4', {}).get('trans')} · 子镜头景别计数：{getattr(self, 'p4', {}).get('shots')}",
             "",
             *rows,
             "",

@@ -179,3 +179,16 @@
 - **`lookFromWorld(th)`**（theme.ts）：8 套由 Look 推导的世界回到原 Look（零漂移、全 hex）；crimson 给一套全 hex 等价表。供后续直接复用旧组件视觉层时传 `look`。
 - **G-SKIN** `python pipeline/v2_skin_gate.py --strict`：扫描 `studio/src/v2/*.ts(x)`（theme.ts 为调色板源豁免），剥注释后找写死色；中性色（RGB 极差 ≤ 12，任意透明度）与 `Episode.tsx #00FF00` 放行，其余 FAIL。
 - 帧级门禁：`primsV=3` 时 flow / contrast / bars 计为实物道具（`PROP_PRIMS_V3`）；flow / bars 的示意底板 / 仪表底板计入 L1 元素面积。
+
+### V2.4 P4（2026-12-09）：景别导演层 + 过场池 + 节奏语法（打破"高级幻灯片"）
+- **景别子镜头**（`v2_compile.frame_cam` → `cam.keys[].shot / cut`，前端 `Episode.holdAt` 同式；`cut=0` 硬切 / `12` 推 / `14` 回）：W 大景 0.72~0.85（≤ M/1.35；正文 × z ≥ minFont，仅 label 层豁免；L1 覆盖 ≥ `shot.coverW`）· M 中景 = P1 取景 · C 特写 1.6~2.2（焦点占安全区 ≥60%；行式条目左对齐只裁右侧留白且文字完整，solo 巨型主体 / chapter 标题 / contrast 卡不许裁）。相邻子镜头倍率比 ≥1.35，优先 W↔C 直跳；节拍网格 `paceSec` 2.0s（吸附 ±`snapSec` 内的焦点 cue / 句首），强制边界（solo 子画面 / reverse 退回 / 证物落定 / 爆炸聚拢）优先。
+- **证物红线 4**：大景里先完整全貌；透镜推镜站在推镜起点前 2 帧回中景、推镜期间不切相机；无透镜站中景全貌 ≥ fullViewMin 后才允许相机特写（编译期 ERROR）。
+- **9:16 交互区**：相机永不推近（z > 1.05 即 ERROR）；特写 = "内容盒内放大"（keys 带 `iz / ix / iy`，`StationView` 以内容盒为裁切盒，右缘在交互区左缘之内；出血 mood 只推照片层）；过场按 `s.zl` 右移限位，编译期每 2 帧投影文字区右缘复核。
+- **过场池** `s.trans`：whip / page（只用于翻页）/ zoom 穿越推进 / flash 硬切闪色 / vwhip 纵向快滑，"用得最少 + 不与上一次相同"轮换；`TransFx` 叠对应光效层。
+- **节奏语法** `s.rhythm`：`solo`（`Solo` 面板：一次一个巨型主体，下一句硬切；偶数子画面整块色块反相）/ `reveal` / `reverse`（`SlamFx`：到站先砸**无数字**的定性印章或主结论，停 slamHold 帧后缩飞到落点；数值仍严格按字幕 cue）。同节奏 ≤2 连；mood / chapter 记 solo，evidence / burst / flow / bars 记 reveal；带挂件的站不进 solo（保证真满屏）。
+- **章节色温** `s.tone = page % 2`：`theme.toneWorld` 做 accent ↔ accent2，onAccent 按亮度重选；正文 / 纸面 / 印章色不动，G-SKIN 照常。
+- **反撞脸**：verdict 纸面高度 = 内容底 + 50 并在格内居中，`d.alt` 左右交替（倾角 / 夹子 / 印章位）；flow 当前口播节点整卡铺主题色（色块点亮）。
+- **新门禁**（`v2_frame_gate.py`）：`G-SCALE`（W / C / 透镜推镜 / 砸屏 跃迁最大间隔 ≤12s，且恒定中景占比 ≤ `scaleFlatMax` 60%；z 中位数只作参考）· `G-CUT`（≥4 种、相邻重样 0）· `G-SHOT`（每 2s 取一帧，安全区灰度相邻帧差中位数 ≥35）· `G-FONT` 由提示改为 FAIL。像素层取帧改为"全帧解码 + 按帧号精确取帧"（旧 `-r` 抽帧开头重复一帧、整体错位）。`v2_render.py` 每块校验分辨率 = 合成分辨率。
+- **720p 根因**：分块渲染本来就是 1920×1080，成片 720p 来自剪映导出设置——导出选 1080p；G-FONT 会拦截。
+- **默认即 P4**：景别 / 过场 / 节奏 / 色温全部无开关、无额外参数，`v2_compile.py --episode <期号> --strict` 产出 `primsV: 4` 计划；`build_capcut_draft.py --engine v2` 原样调用。旧 plan（无 `trans` / `rhythm` / `cut` 字段）前端照旧兼容。
+- 交验记录：`work/1208_复盘 -V2/p4_review/`（四版门禁 JSON、`sheet1_p4.jpg`、30~50s 新旧 A/B 动态片）。

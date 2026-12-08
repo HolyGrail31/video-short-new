@@ -73,3 +73,25 @@ export const lookFromWorld = (th: World): Look => {
     ink: '#F5EEE3', ink2: '#BFB2A6', ink3: '#6E625A', accent: '#E3262F', accent2: '#FFC83D', onAccent: '#FFF5EE', shadow: '#000000',
   } as Look;
 };
+
+/** 相对亮度（WCAG），只认 #rrggbb；其它格式按中灰处理 */
+const lum = (c: string) => {
+  const m = /^#([0-9a-f]{6})/i.exec(c || '');
+  if (!m) return 0.5;
+  const n = parseInt(m[1], 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const x = v / 255;
+    return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+};
+
+/** P4 章节色温：同一世界里按页轻度切换强调色——偶数页原色，奇数页 accent ↔ accent2 对调；
+ *  正文 / 纸面 / 印章（danger）全不动，只换描边、光效、徽章、图钉；onAccent 按新 accent 亮度重选，保证徽章字对比度。 */
+export const toneWorld = (th: World, tone?: number): World => {
+  if (!tone) return th;
+  const a = th.accent2;
+  const darkInk = [th.onAccent, th.paperInk, th.bg0].sort((x, y) => lum(x) - lum(y))[0];
+  const lightInk = [th.onAccent, th.paper, th.ink].sort((x, y) => lum(y) - lum(x))[0];
+  return { ...th, accent: a, accent2: th.accent, onAccent: lum(a) > 0.4 ? darkInk : lightInk };
+};
