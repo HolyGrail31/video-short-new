@@ -1,0 +1,133 @@
+{
+  "_doc": "P6-0 内置 10 原语登记表（手工维护；渲染代码仍在 studio/src/v2/Prims.tsx，不拆不动）。tools/sync_plugins.mjs 把它与 plugins/*/meta.json 合并生成 registry.json + plugins/index.ts + 根目录 index_v2.html。tier：narrative = A 叙事主菜 / spatial = B 空间穿梭 / hero_fx = C 王炸大招。内置原语的自动选择沿用 v2_compile 的 legacy 规则（偏好序 + climax + monotony），层级频控只约束点菜钉段与外部插件；planned = 已预留的插件槽位（灰显，不可点）。",
+  "builtin": [
+    {
+      "id": "evidence", "name_zh": "证物透镜", "tier": "narrative", "role": "证物主菜",
+      "renderer": "webgl", "renderer_note": "DOM 纸面 + 自研 WebGL1 透镜（Lens.ts）",
+      "desc": "截图 / K 线 / 条款像证物一样钉上调查板：斜切 / 翻转 / 掉落三种入场轮换，先完整展示全貌，再按口播点名推镜放大 + 荧光笔划重点。",
+      "scenes": ["个股 K 线点评", "公告条款", "数据截图举证", "海关单证"],
+      "assets": { "min_images": 1, "max_images": 3, "needs": "1~3 张信息图 / 截图（contain 零裁切）；narrative.marks 可声明荧光笔与推镜框" },
+      "duration": { "min_sec": 4, "max_sec": 12 },
+      "freq_note": "高频主力；相邻证物站入场不重样；推镜前全貌 ≥ 20 帧（红线 4）",
+      "aspects": { "16:9": "单图左 75% + 右侧便签；2~3 张并排", "9:16": "纵排，右缘让出交互区；相机不推近、透镜内放大", "3:4": "2~3 张上下错落" },
+      "cost": { "ms_per_frame": 3, "gl_contexts": 0, "note": "透镜 WebGL1 画布 +1~3ms（不占 GLStage 预算）" },
+      "sfx": ["marker_wipe", "whoosh_deep"], "data": ["imgs", "marks", "push", "variant"]
+    },
+    {
+      "id": "notes", "name_zh": "数字碑", "tier": "narrative", "role": "关键数字",
+      "renderer": "css3d",
+      "desc": "到站时几块石碑 3D 翻起落座，没说到的数字显示 ??；口播说到哪个数字，哪块碑就滚动揭晓 + 冲击环 + 计量条，焦点碑抬起发光。",
+      "scenes": ["成交额 / 涨跌幅", "运价 / 税率", "1~4 个并列关键数"],
+      "assets": { "min_images": 0, "max_images": 0, "needs": "口播或 focus 里 1~4 个带单位的数字" },
+      "duration": { "min_sec": 4, "max_sec": 10 },
+      "freq_note": "单原语时长占比 ≤ 35%、同原语最多连续 2 站（monotony）",
+      "aspects": { "16:9": "≤3 列横排", "9:16": "单列竖排", "3:4": "2 列" },
+      "cost": { "ms_per_frame": 0, "gl_contexts": 0, "note": "DOM 基线" },
+      "sfx": ["mech_tick"], "data": ["items"]
+    },
+    {
+      "id": "checklist", "name_zh": "信号闸", "tier": "narrative", "role": "条件清单",
+      "renderer": "dom",
+      "desc": "每个条件是一张票据：红黄绿灯箱 + 文字 + 右侧状态章。到站全部滑入，口播说到哪条，哪条就亮灯 + 扫描光带 + 状态章砸下。",
+      "scenes": ["红绿灯操作条件", "实操避坑清单", "备案落地要件"],
+      "assets": { "min_images": 0, "max_images": 0, "needs": "2~5 句带条件词（若 / 跌破 / 站上 / 严禁…）的口播" },
+      "duration": { "min_sec": 4, "max_sec": 10 },
+      "freq_note": "monotony：占比 ≤ 35%、最多连续 2 站；可进 solo 节奏",
+      "aspects": { "16:9": "行式票据", "9:16": "行式票据，文字右缘 ≤ 交互区", "3:4": "行式票据" },
+      "cost": { "ms_per_frame": 0, "gl_contexts": 0, "note": "DOM 基线" },
+      "sfx": ["stamp_slam"], "data": ["items"]
+    },
+    {
+      "id": "verdict", "name_zh": "涂黑卷宗", "tier": "narrative", "role": "定性结论",
+      "renderer": "dom",
+      "desc": "结论条目先以涂黑条在场，说到即擦除揭密 + 荧光底，最后盖章定性；纸面左右交替倾斜，不撞脸。",
+      "scenes": ["结论 / 本质", "免责声明", "两大雷区"],
+      "assets": { "min_images": 0, "max_images": 0, "needs": "2~4 句带结论词（就是 / 本质 / 必须…）的口播；最后一句做印章" },
+      "duration": { "min_sec": 4, "max_sec": 10 },
+      "freq_note": "monotony 同上；印章计冲击帧",
+      "aspects": { "16:9": "整张卷宗", "9:16": "内容块垂直居中；放不下自动改 solo 逐条满屏", "3:4": "整张卷宗" },
+      "cost": { "ms_per_frame": 0, "gl_contexts": 0, "note": "DOM 基线" },
+      "sfx": ["marker_wipe", "stamp_slam"], "data": ["items", "stamp"]
+    },
+    {
+      "id": "contrast", "name_zh": "拖线揭晓", "tier": "narrative", "role": "表面 vs 真相",
+      "renderer": "dom",
+      "desc": "左右两张大卡到站即在场（左卡 ??、右卡封条）；说到真相时一束光从左卡数值拖进右卡，封条撕开、数值滚定 + VS 徽章砸下。",
+      "scenes": ["表面强 / 实际弱", "两家船司对比", "前后两个数"],
+      "assets": { "min_images": 0, "max_images": 0, "needs": "2 个数字 + 转折词（却 / 但是 / 实际上…），或 narrative left / right" },
+      "duration": { "min_sec": 4, "max_sec": 10 },
+      "freq_note": "monotony 同上；右卡揭晓计冲击帧",
+      "aspects": { "16:9": "左右大卡", "9:16": "矮卡自动改行式（标签左 / 数值右）", "3:4": "上下大卡" },
+      "cost": { "ms_per_frame": 0, "gl_contexts": 0, "note": "DOM 基线" },
+      "sfx": ["mech_tick", "stamp_slam"], "data": ["left", "right"]
+    },
+    {
+      "id": "bars", "name_zh": "量能管", "tier": "narrative", "role": "同单位数据",
+      "renderer": "css3d",
+      "desc": "仪表底板 + 立体玻璃量管 + 机械滚轮计数器；到站空管、计数窗 ?，说到即液面涨到真值比例 + 滚轮滚定。专治无图数据段。",
+      "scenes": ["同单位 2~3 个数比较", "红灯线 / 过热线", "排名前三"],
+      "assets": { "min_images": 0, "max_images": 0, "needs": "2~3 个同单位数字" },
+      "duration": { "min_sec": 4, "max_sec": 10 },
+      "freq_note": "monotony 同上",
+      "aspects": { "16:9": "横排量管", "9:16": "横排量管，右缘让出交互区", "3:4": "横排量管" },
+      "cost": { "ms_per_frame": 0, "gl_contexts": 0, "note": "DOM 基线" },
+      "sfx": ["tech_pulse"], "data": ["rows", "diff"]
+    },
+    {
+      "id": "mood", "name_zh": "氛围出血", "tier": "narrative", "role": "氛围留白",
+      "renderer": "dom",
+      "desc": "一张实拍铺满全屏慢推（标题压图），或按原图比例装框；给观众一口气的呼吸位。",
+      "scenes": ["开场 / 转场氛围", "实拍现场", "C 级氛围段"],
+      "assets": { "min_images": 1, "max_images": 1, "needs": "文件名含 实景 / 实拍 的照片；放大 ≤ 2× 才全屏出血" },
+      "duration": { "min_sec": 3, "max_sec": 9 },
+      "freq_note": "节奏记 solo；mood 连跑只列 photo 类",
+      "aspects": { "16:9": "全屏出血", "9:16": "只推照片层，标题避让交互区", "3:4": "全屏出血" },
+      "cost": { "ms_per_frame": 0, "gl_contexts": 0, "note": "DOM 基线" },
+      "sfx": [], "data": ["img"]
+    },
+    {
+      "id": "chapter", "name_zh": "档案封面", "tier": "narrative", "role": "章节锚点",
+      "renderer": "css3d",
+      "desc": "卷宗封面铰链翻落，标题逐字砸落，门框循环推进 + 幽灵页码 + 警戒胶带；告诉观众进入下一章。",
+      "scenes": ["章节切换", "片尾互动", "复核上期"],
+      "assets": { "min_images": 0, "max_images": 0, "needs": "无（任何站点都能兜底）" },
+      "duration": { "min_sec": 3, "max_sec": 9 },
+      "freq_note": "自然低频（≥4 站后遇 chapter 才翻页）；万能兜底",
+      "aspects": { "16:9": "整页封面", "9:16": "整页封面", "3:4": "整页封面" },
+      "cost": { "ms_per_frame": 0, "gl_contexts": 0, "note": "DOM 基线" },
+      "sfx": ["paper_flip"], "data": ["stamp"]
+    },
+    {
+      "id": "flow", "name_zh": "因果导管", "tier": "spatial", "role": "因果 / 流程链",
+      "renderer": "dom",
+      "desc": "示意底板上一串节点卡，贝塞尔导管逐段描线、能量粒子流过；说到哪一步哪一步点亮，末节点 ◎ 高亮。B 类空间穿梭的内置代表。",
+      "scenes": ["资金传导链", "报关流程", "因为 → 所以"],
+      "assets": { "min_images": 0, "max_images": 0, "needs": "3~5 句带因果 / 步骤词（导致 / 于是 / 第一…）的口播" },
+      "duration": { "min_sec": 4, "max_sec": 10 },
+      "freq_note": "legacy climax：与 burst 共享 单期每种 ≤2 次、任意两次高潮间隔 ≥25s；B 层剩余名额留给 P6-B 3D 走廊 / 航线插件",
+      "aspects": { "16:9": "横向导管", "9:16": "纵向导管", "3:4": "折线导管" },
+      "cost": { "ms_per_frame": 0, "gl_contexts": 0, "note": "DOM 基线" },
+      "sfx": ["tech_pulse"], "data": ["items"]
+    },
+    {
+      "id": "burst", "name_zh": "多图爆炸聚拢", "tier": "hero_fx", "role": "多图高潮",
+      "renderer": "dom",
+      "desc": "本段 3~6 张图从中心爆炸飞散，再随最后一句口播聚拢定格成核心图（全貌 ≥ 20 帧）。C 类王炸的内置代表。",
+      "scenes": ["开场多图", "四大金刚 / 多家并列", "多图密集段"],
+      "assets": { "min_images": 3, "max_images": 6, "needs": "本段 alignment 对齐的 ≥3 张图（外段图不许凑数）" },
+      "duration": { "min_sec": 4, "max_sec": 10 },
+      "freq_note": "legacy climax：单期 ≤2 次、与 flow 合并间隔 ≥25s；C 层建议 ≥60s（报告只提示、不回溯旧计划）",
+      "aspects": { "16:9": "满内容盒飞散", "9:16": "满内容盒飞散", "3:4": "满内容盒飞散" },
+      "cost": { "ms_per_frame": 0, "gl_contexts": 0, "note": "DOM 基线" },
+      "sfx": ["burst_boom", "whoosh_deep"], "data": ["imgs", "core", "boom", "gather"]
+    }
+  ],
+  "planned": [
+    { "id": "card_eruption", "name_zh": "天女散花 3D 翻转", "tier": "hero_fx", "slots": ["burst"], "phase": "P6-A", "desc": "暗场轮廓光 → Z 轴迎面爆发（近景虚化擦过镜头）→ 半空 3D 翻面成主题发光卡 + 镜面地板推镜。" },
+    { "id": "fisheye_mark", "name_zh": "鱼眼凸起 + 荧光笔", "tier": "narrative", "slots": ["evidence"], "phase": "P6-A", "desc": "球面鱼眼局部放大证据图（边缘轻微色散）+ 逼真荧光笔 + 可选右键语义小菜单。" },
+    { "id": "rank_climb", "name_zh": "3D 移轴排行超车", "tier": "narrative", "slots": ["bars"], "phase": "P6-A", "desc": "10°~15° 倾斜榜单 + 上下移轴虚化，目标条目丝滑超车、其余让位 + 高亮下划线。" },
+    { "id": "info_ocean_corridor", "name_zh": "3D 信息海洋走廊", "tier": "spatial", "slots": ["flow", "chapter"], "phase": "P6-B", "desc": "镜头沿信息卡走廊纵深穿梭，章节 / 流程节点依次掠过。" },
+    { "id": "route_3d", "name_zh": "3D 航线", "tier": "spatial", "slots": ["flow"], "phase": "P6-B", "desc": "地球 / 海图上的 3D 航线逐段点亮，港口节点弹出。" },
+    { "id": "singularity_collapse", "name_zh": "奇点坍缩", "tier": "hero_fx", "slots": ["burst"], "phase": "P6-B", "desc": "全部素材被引力吸入奇点后再爆开成结论卡。" }
+  ]
+}

@@ -59,5 +59,16 @@
       "16:9": { "hero": [220, 120, 1480, 760, 32], "split": [56, 360, 420, 420, 210], "splitAlt": [1444, 300, 420, 420, 210], "bubble": [1656, 648, 220, 220, 110], "bubbleAlt": [70, 636, 220, 220, 110], "subBand": [920, 1000] },
       "9:16": { "hero": [60, 220, 820, 1040, 32], "split": [40, 760, 340, 340, 170], "splitAlt": [700, 200, 300, 300, 150], "bubble": [40, 1110, 200, 200, 100], "bubbleAlt": [840, 320, 180, 180, 90], "subBand": [1340, 1500] },
       "3:4": { "hero": [80, 190, 920, 860, 32], "split": [50, 460, 340, 340, 170], "splitAlt": [690, 600, 340, 340, 170], "bubble": [830, 860, 200, 200, 100], "bubbleAlt": [860, 24, 180, 180, 90], "subBand": [1100, 1235] }
-    } }
+    } },
+  "plugins": { "_doc": "P6-0 插件化点菜引擎：tiers = A/B/C 三层频控（插件调度与钉段遵守；内置 10 原语自动选择沿用 legacy 规则 climax / monotony（不回溯改旧计划），报告列出与层级频控的偏差：builtinTierCheck = info 只提示 / warn 记 WARN）；gl = GLStage 铁桶保护（硬件校验 / 熔断重试 / 上下文预算）；drift = 全局微呼吸漂移上限；menu = 点菜默认值。改这里前后端与编译器同步生效",
+    "tiers": {
+      "narrative": { "label": "A 类 · 叙事主菜", "share": 0.6, "maxPer": 0, "cooldownSec": 0, "range": [0, 0] },
+      "spatial": { "label": "B 类 · 空间穿梭", "maxPer": 4, "cooldownSec": 25, "range": [2, 4] },
+      "hero_fx": { "label": "C 类 · 王炸大招", "maxPer": 2, "cooldownSec": 60, "range": [1, 2] }
+    },
+    "builtinTierCheck": "info",
+    "menu": { "pickBonus": 1.5, "minScore": 0.5, "maxShare": 0.35 },
+    "gl": { "maxContexts": 2, "allowSoftware": false, "softwarePattern": "SwiftShader|llvmpipe|softpipe|Basic Render|Software", "requirePattern": "Direct3D11|D3D11", "maxTex": 2048, "fuseRetries": 2, "frameBudgetMs": 40 },
+    "drift": { "rotDeg": 0.8, "zoom": 0.015, "periodSec": [7, 9], "maxPxPerFrame": 0.6, "fadeIn": 45, "quietRamp": 45, "persp": 1400, "sheen": 0.1, "builtin": false }
+  }
 }

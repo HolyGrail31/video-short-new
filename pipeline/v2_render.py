@@ -4,7 +4,10 @@
 → 分块闭合校验（零重叠、零缺帧、每块实测帧数 = b-a+1）→ 证物区黑屏抽检 → manifest.json。
 断点续渲：块文件 + 指纹（plan 内容 + 区间 + bundle 指纹）都没变就跳过。
 
-用法：python pipeline/v2_render.py --plan work/1208_复盘/v2_plan.json [--chunk-max 1500] [--force] [--plan-only]
+P6-0 GPU 熔断重试：插件 GLStage 发现软件渲染（SwiftShader）/ 上下文丢失时 cancelRender("[V2-GPU-FUSE]" / "[V2-GPU-LOST]")，
+本脚本识别后删掉半成品块、等 3 s 重试该块，单块最多 plugins.gl.fuseRetries（2）次，超限报错退出（不死循环）；其它失败照旧直接退出。
+
+用法：python pipeline/v2_render.py --plan work/1208_复盘/v2_plan.json [--chunk-max 1500] [--force] [--plan-only] [--fuse-retries 2]
 """
 import argparse
 import hashlib
@@ -13,6 +16,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -90,6 +94,33 @@ def run(cmd, cwd):
         raise SystemExit(f"[v2_render] 命令失败（exit {r.returncode}）")
 
 
+FUSE_TAGS = ("[V2-GPU-FUSE]", "[V2-GPU-LOST]")
+
+
+def render_chunk(cmd, cwd, out, retries=None, wait=3.0):
+    """渲染一块；GPU 熔断（FUSE_TAGS）时删半成品并重试 ≤ retries 次，返回重试次数。非熔断失败直接 SystemExit"""
+    retries = SPEC["plugins"]["gl"]["fuseRetries"] if retries is None else retries
+    fused = None
+    for attempt in range(retries + 1):
+        print("[v2_render] $", " ".join(cmd), f"（第 {attempt + 1} 次）" if attempt else "")
+        p = subprocess.Popen(cmd, cwd=str(cwd), shell=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+        fused = None
+        for ln in p.stdout:
+            sys.stdout.write(ln)
+            if any(t in ln for t in FUSE_TAGS):
+                fused = fused or ln.strip()
+        rc = p.wait()
+        if rc == 0:
+            return attempt
+        if not fused:
+            raise SystemExit(f"[v2_render] 命令失败（exit {rc}）")
+        Path(out).unlink(missing_ok=True)
+        if attempt < retries:
+            print(f"[v2_render] GPU 熔断：{fused[:200]} → {wait:.0f}s 后第 {attempt + 1}/{retries} 次重试本块")
+            time.sleep(wait)
+    raise SystemExit(f"[v2_render] ERROR GPU 熔断重试 {retries} 次仍失败：{fused[:200] if fused else ''} —— 检查显卡驱动 / 关闭占用 GPU 的程序 / 确认 --gl=angle 后重跑（断点续渲会跳过已完成的块）")
+
+
 def blackout_check(path, a, plan):
     """证物区黑屏抽检（WebGL 上下文丢失时证物区会变成纯黑 / 纯平）"""
     try:
@@ -125,6 +156,7 @@ def main():
     ap.add_argument("--chunk-max", type=int, default=1500)
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--plan-only", action="store_true", help="只算分块与闭合校验，不渲染")
+    ap.add_argument("--fuse-retries", type=int, default=None, help="GPU 熔断单块重试上限（默认 v2_spec plugins.gl.fuseRetries = 2）")
     a = ap.parse_args()
     plan_path = (ROOT / a.plan).resolve() if not Path(a.plan).is_absolute() else Path(a.plan)
     raw = plan_path.read_bytes()
@@ -169,7 +201,7 @@ def main():
         if not a.force and out.is_file() and side.is_file() and json.loads(side.read_text()).get("fp") == fp and nb_frames(out) == want:
             print(f"[v2_render] 块 {i + 1}/{len(chunks)} {x}-{y} 缓存命中")
         else:
-            run([NPX, "remotion", "render", str(bundle), "V2Episode", str(out), f"--props={plan_path}", f"--frames={x}-{y}", "--muted", "--gl=angle", "--log=error"], STUDIO)
+            render_chunk([NPX, "remotion", "render", str(bundle), "V2Episode", str(out), f"--props={plan_path}", f"--frames={x}-{y}", "--muted", "--gl=angle", "--log=error"], STUDIO, out, a.fuse_retries)
             got = nb_frames(out)
             if got != want:
                 raise SystemExit(f"[v2_render] ERROR 块 {x}-{y} 实测 {got} 帧 ≠ {want}")

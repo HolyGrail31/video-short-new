@@ -16,6 +16,7 @@ import { AspectKey, AspectSpec, StationData, StationView } from './Prims';
 import { World, toneWorld, worldFromLook } from './theme';
 import { PresenterV2, V2Presenter } from './Presenter';
 import { clamp01, lerp, ramp, shake } from './world';
+import { PluginEnv, pluginBody } from './plugins/_core/Host';
 
 export type V2Plan = {
   engine: 'v2';
@@ -227,6 +228,7 @@ export const V2Episode: React.FC<V2Plan> = (plan) => {
   const turning = !gate && cur.pageTurn && f >= cur.t0 && f < cur.t1;
   const u = turning ? clamp01((f - cur.t0) / Math.max(1, cur.t1 - cur.t0)) : 0;
   return (
+    <PluginEnv.Provider value={{ gate, aspect: plan.aspect }}>
     <AbsoluteFill style={{ background: gate ? '#00FF00' : `radial-gradient(ellipse 85% 75% at 50% 42%, ${th.bg1} 0%, ${th.bg0} 100%)`, overflow: 'hidden' }}>
       {!gate && plan.wall && plan.wall.length ? <Backdrop wall={plan.wall} cam={{ cx: cam.cx, cy: cam.cy, z: cam.z }} A={A} th={th} /> : null}
       <div style={{ position: 'absolute', left: 0, top: 0, transform: `translate(${tx.toFixed(2)}px, ${ty.toFixed(2)}px) scale(${cam.z.toFixed(5)})`, transformOrigin: '0 0' }}>
@@ -242,7 +244,7 @@ export const V2Episode: React.FC<V2Plan> = (plan) => {
           : null}
         {live.map((s) => (
           <React.Fragment key={s.id}>
-            <StationView s={s} th={th} A={A} />
+            <StationView s={s} th={th} A={A} pluginBody={pluginBody(s)} />
             {!gate && !(s.prim === 'mood' && s.d?.img?.bleed) ? <Pin s={s} th={toneWorld(th, s.tone)} /> : null}
           </React.Fragment>
         ))}
@@ -256,5 +258,6 @@ export const V2Episode: React.FC<V2Plan> = (plan) => {
       {!gate ? <Grain opacity={th.dark ? 0.05 : 0.035} /> : null}
       {!gate && plan.presenter ? <PresenterV2 p={plan.presenter} aspect={plan.aspect} /> : null}
     </AbsoluteFill>
+    </PluginEnv.Provider>
   );
 };

@@ -25,6 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "pipeline"))
 from semantic_pass import _clean, image_size  # noqa: E402  (与 V10 同一套清洗 / PIL 预读)
+import v2_plugins  # noqa: E402  P6-0 插件管道：registry.json + pipeline/v2_plugins/<id>.py 自动加载 + 点菜调度
 
 SPEC = json.loads((ROOT / "studio" / "src" / "v2" / "v2_spec.json").read_text(encoding="utf-8"))
 FPS = int(SPEC["fps"])
@@ -331,6 +332,13 @@ def l1_geom(st, A, v=4):
     els  = [(rect, f_on)] L1 实际元素矩形（站点内容坐标，原点 = rect + PAD；f_on 起才算上屏）—— G-FILL 按其并集面积计，L0 墙 / 网格 / 暗角不算；
     bbox = els 外接框（镜头自动取景）；foci = [(帧, x, y)] 条目中心（句级重瞄）。
     v=1 按 P2 之前的旧排版复算（评旧 plan / 旧成片）；旧版 mood（无 bleed 字段）的同图虚化铺底不算主体。"""
+    pl = st.get("plugin")
+    if pl and pl.get("l1"):  # P6-0：插件声明了自己的 L1 几何（v2_plugins Plugin.l1_rects），否则沿用降级原语几何
+        els = [((float(r[0]), float(r[1]), float(r[2]), float(r[3])), int(r[4])) for r in pl["l1"]]
+        box = els[0][0]
+        for r, _ in els[1:]:
+            box = union(box, r)
+        return box, [(int(f), float(x) + float(w) / 2, float(y) + float(h) / 2) for f, x, y, w, h, *_a in pl.get("focus") or []], els
     T = A["type"]
     d = st.get("d") or {}
     prim = st["prim"]
@@ -658,6 +666,9 @@ def solo_geom(A, w, h):
 
 def focus_rects(st, A, els):
     """P4 特写候选 [(cue 帧, rect(站点内容坐标), anchor)]；anchor 'l' = 行式条目左对齐裁切，'c' = 居中裁切"""
+    pl = st.get("plugin")
+    if pl:  # P6-0：插件站特写只认插件声明（Plugin.focus），默认空 = 相机只给 W / M 景别，插件自己在画内演
+        return [(int(q[0]), (float(q[1]), float(q[2]), float(q[3]), float(q[4])), q[5] if len(q) > 5 else "n") for q in pl.get("focus") or []]
     d, prim = st.get("d") or {}, st["prim"]
     exh = d.get("exhibit") if exh_active(st) else None
     body = els[: len(els) - (1 if exh else 0)]
@@ -771,6 +782,10 @@ def solo_pic(sh, d):
 
 def text_rects(st, A):
     """P5.1 特写裁切保护：站内会上屏的正文文字矩形 [(rect_local, f_from, f_to, kind)]（站点标题 / kicker 特写期淡出，不在此列）"""
+    pl = st.get("plugin")
+    if pl:  # P6-0：插件站的正文保护只认插件声明（Plugin.text_rects）+ 特写候选
+        out = [((float(r[0]), float(r[1]), float(r[2]), float(r[3])), int(r[4]), int(r[5]), r[6] if len(r) > 6 else "plugin") for r in pl.get("text") or []]
+        return out + [(q[1], q[0], st["f1"], "item") for q in focus_rects(st, A, [])]
     T = A["type"]
     d, prim = st.get("d") or {}, st["prim"]
     _box, _foci, els = l1_geom(st, A)
@@ -1194,6 +1209,7 @@ class Compiler:
             pass
         self.keep_templates = kt
         self._imgcache = {}
+        self.menu = v2_plugins.Menu(self)  # P6-0 点菜调度（无点菜 + 无外部插件时对 plan 零改动）
 
     # ── 素材 ──
     def _align_images(self):
@@ -1423,6 +1439,7 @@ class Compiler:
             pre.append({"seg": seg, "u": u, "T": T, "C": C, "order": order, "title": title, "kicker": kicker, "sub": sub, "tier": tier, "f0": f0, "explicit": bool(want)})
         for k, p in enumerate(pre):
             p["f1"] = pre[k + 1]["f0"] if k + 1 < len(pre) else total
+        self.menu.pre(pre)  # P6-0：钉段 / 点菜偏好 / only 过滤（选原语之前）
         # ── 选原语：偏好序 + 防单调（同原语最多连续 maxRun 次、单原语时长占比 ≤ maxShare） ──
         M = SPEC["monotony"]
         CL = SPEC["climax"]
@@ -1445,7 +1462,7 @@ class Compiler:
                     if run or share:
                         continue
                     # 偏好序为主；与上一站同原语 +2.5、已用时长占比高 +2×占比 —— 同一世界里多样，但不为多样而乱换
-                    score = rank + (2.5 if chosen and chosen[-1] == c else 0) + 2 * used.get(c, 0) / total
+                    score = rank + (2.5 if chosen and chosen[-1] == c else 0) + 2 * used.get(c, 0) / total - self.menu.bonus.get(c, 0.0)  # P6-0 点菜加分（未点菜 = 0）
                     if best is None or score < best[0]:
                         best = (score, c)
                 pick = best[1] if best else None
@@ -1513,6 +1530,7 @@ class Compiler:
             fs = [fit_font(t[0], t[1], t[2]) for t in p["texts"] if t[0]]
             p["_stxt"] = p.get("_stxt") or (min(fs) if fs else self.A["type"]["h2"])
         self._pre = pre
+        self.menu.post(stations, pre)  # P6-0：外部插件就地升级（取景 / 门禁之前，插件 l1 / focus 会参与取景）
         for k, (st, p) in enumerate(zip(stations, pre)):
             st["cam"] = self.frame_cam(k, st, p)
         impacts, sfx = self.events(stations)
@@ -1522,8 +1540,10 @@ class Compiler:
             "durationInFrames": total, "stations": stations, "impacts": impacts, "sfx": sfx,
             "theme": self.world, "wall": self.wall_pools(stations, assets), "assets": assets, "primsV": 4,
         }
+        self.menu.annotate(plan)
         self.gates(plan, pre)
         self.p4_gates(plan, pre)
+        self.menu.gates(plan)  # P6-0 插件门禁：注册 / slots / 层级频控 / GL 预算 / 可绘制区 / 9:16 交互区
         self.crop_bad = crop_violations(plan)  # P5.1 G-CROP：特写不许把正文 / 印章 / 砸屏截成半截
         self.errors += [f"G-CROP: {x}" for x in self.crop_bad]
         if self.use_presenter and (self.ep / "myvideo.mp4").is_file():  # P5-B：只有本期有出镜素材才写 presenter（无出镜期 plan 零变化）
@@ -2435,6 +2455,12 @@ class Compiler:
                     add(mid, "flash_snap", 2)
                 else:
                     add(mid, "whoosh_deep", 1)
+            ov = self.menu.ev_override.get(s["id"]) if s.get("plugin") else None
+            if ov is not None:  # P6-0：插件自带句级音效 / 冲击帧（Plugin.events / impacts），整站替换降级原语的
+                for e_ in ov[0]:
+                    add(e_["f"], e_["slot"], e_.get("pr", 2), e_.get("w", 1.0), e_.get("v"))
+                impacts += [int(x) for x in ov[1]]
+                continue
             if prim == "chapter":
                 add(s["t1"] + 6, "paper_flip", 1, 0.7)
             solo = bool(d.get("solo"))
@@ -3045,6 +3071,7 @@ class Compiler:
             *([f"- {nm}：{' / '.join(al)}" for nm, al in sorted(getattr(self, "_ents", {}).items())] or ["- 无"]),
             *([f"- 未生成简称：{x}" for x in getattr(self, "alias_dropped", [])]),
             "",
+            *self.menu.report_lines(plan),
         ]
         return "\n".join(md)
 

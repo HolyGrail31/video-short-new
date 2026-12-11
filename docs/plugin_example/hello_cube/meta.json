@@ -1,0 +1,23 @@
+{
+  "id": "hello_cube",
+  "name_zh": "Hello 3D 证物卡",
+  "tier": "narrative",
+  "version": "0.1.0",
+  "status": "draft",
+  "renderer": "webgl",
+  "slots": ["evidence"],
+  "fallback_prim": "evidence",
+  "desc": "范例插件：证物图从纵深摆正落定，一圈主题色小方块绕卡片公转；落定后整卡微呼吸漂移。",
+  "scenes": ["规范范例，不进正式菜单"],
+  "assets": { "min_images": 1, "max_images": 1, "needs": "1 张证物图" },
+  "duration": { "min_sec": 3, "max_sec": 12 },
+  "freq": { "maxPer": 2, "cooldownSec": 20 },
+  "aspects": { "16:9": "卡片占内容盒 80%", "9:16": "卡片在内容盒内（右缘 ≤ 932）", "3:4": "卡片占内容盒 80%" },
+  "worlds": "all",
+  "cost": { "ms_per_frame": 4, "gl_contexts": 1 },
+  "sfx": ["whoosh_deep"],
+  "rhythm_ok": ["reveal"],
+  "stage": "content",
+  "opts": { "spin": { "type": "bool", "default": true, "label": "方块公转" } },
+  "author": "P6-0 contract example"
+}

@@ -89,3 +89,22 @@
 - **高潮限频（ERROR）**：`burst` / `flow` 单期各 ≤2 次；任意两次高潮（两者合并计）间隔 ≥25s。
 - **证物入场轮换**：`evidence` 自动在 `oblique`（2.5D 斜切漫游）/ `flip`（3D 翻转揭晓）/ `drop`（抛落）间轮换，相邻证物站点不重样（ERROR）；可写 `"variant":"flip"` 钦点。三种入场都先落定、再完整展示全貌 ≥20f，之后才允许透镜推镜（红线 4）。
 - **开场蒙太奇**：第 1 段为 C 级且本段图 <3 张时，`burst` 可用后文证物做预告蒙太奇（C 级豁免实体绑定，报告 WARN 标注），聚拢定格的一定是本段自己的图。
+
+### V2 点菜（P6-0，2026-12-11 起，可选）
+
+在 `"v2": { … }` 里加（可直接从根目录 `index_v2.html` 勾选后一键复制）：
+
+```json
+"menu_mode": "prefer",
+"menu_picks": [
+  { "plugin": "burst", "seg": "seg_06" },
+  { "plugin": "card_eruption", "seg": ["seg_06"], "opts": {} },
+  { "plugin": "notes" }
+]
+```
+
+- `plugin`：内置原语 id 或外部插件 id（见 `studio/src/v2/plugins/registry.json`）；`seg`：钉段（字符串或数组，可省略）；`opts`：插件可选项。
+- `menu_mode`：`prefer`（有点菜时默认：钉段优先、未钉段加分）/ `only`（只上点了的 B / C 类与插件，A 类常驻）/ `auto`（忽略点菜）。
+- 钉段优先级高于本段 `prim` 声明；违反频控（C 类单期 ≤2、间隔 ≥60s；B 类 ≤4、≥25s；burst / flow 仍受高潮规则 ≤2 / ≥25s）或缺数据时降为备选，原因写在 `v2_report.md → 点菜调度`。
+- 插件自定义参数放 `units[i].plugin.<插件id>`。
+

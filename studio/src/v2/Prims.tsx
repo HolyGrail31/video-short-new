@@ -21,6 +21,8 @@ export type StationData = {
   cam?: { keys: { f: number; cx: number; cy: number; z: number; cut?: number; shot?: string; iz?: number; ix?: number; iy?: number }[]; box?: number[]; seq?: string };
   /** P4：节奏语法 / 过场类型 / 章节色温（0 原色 · 1 accent↔accent2）/ 9:16 文字区右缘限位 [世界 x, 屏幕半宽] */
   rhythm?: 'solo' | 'reveal' | 'reverse'; trans?: string; tone?: number; zl?: [number, number];
+  /** P6-0：插件接管（v2_compile.plugin_pass 写入；未注册的插件 id 自动回落到 prim 降级原语） */
+  plugin?: { id: string; v: string; tier: string; d: any; opts?: Record<string, any>; by?: string };
   d: any;
 };
 type P = { s: StationData; th: World; A: AspectSpec; f: number };
@@ -129,6 +131,9 @@ const Head: React.FC<P & { reserve?: boolean; width?: number }> = ({ s, th, A, f
     </div>
   );
 };
+
+/** P6-0：插件复用站点标题（kicker + 标题 + 强调下划线，特写期自动淡出） */
+export const StationHead = Head;
 
 const Stamp: React.FC<{ f: number; at: number; text: string; size: number; x: number; y: number; th: World; rot?: number }> = ({ f, at, text, size, x, y, th, rot = -5 }) => {
   const s = slam(f, at);
@@ -1213,11 +1218,11 @@ const Exhibit: React.FC<P> = ({ s, th, A, f }) => {
   );
 };
 
-export const StationView: React.FC<{ s: StationData; th: World; A: AspectSpec }> = ({ s, th: th0, A }) => {
+export const StationView: React.FC<{ s: StationData; th: World; A: AspectSpec; pluginBody?: React.FC<P> }> = ({ s, th: th0, A, pluginBody }) => {
   const f = useCurrentFrame();
   const th = toneWorld(th0, s.tone); // P4 章节色温
   const solo = s.rhythm === 'solo' && !!s.d?.solo;
-  const C = solo ? Solo : PRIMS[s.prim] || Chapter;
+  const C = solo ? Solo : pluginBody || PRIMS[s.prim] || Chapter; // P6-0：pluginBody = 插件宿主（plugins/_core/Host.tsx），未接管时为 undefined
   const ex = hasExhibit(s) && !solo;
   const dy = exhibitDy(s, A);
   const cb = contentBox(s, A, false); // 挂件时包裹层只占文字区（verdict 纸面等 inset:0 背景不会铺到挂件底下）
