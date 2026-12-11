@@ -327,6 +327,18 @@ def solo_img_rect(A, G4, w, size):
     return (x, G4["y0"] + y, ww, hh)
 
 
+def plugin_els(st, A):
+    """P6-A 插件站 L1 几何（站点内容坐标）：插件矩形是插件宿主（= 文字区包裹层）坐标 → 竖屏挂件时整体下移 exhibit_dy，并补上挂件图本身"""
+    pl = st.get("plugin") or {}
+    exh = (st.get("d") or {}).get("exhibit") if exh_active(st) else None
+    dy = exhibit_dy(A) if exh else 0.0
+    els = [((float(r[0]), float(r[1]) + dy, float(r[2]), float(r[3])), int(r[4])) for r in pl.get("l1") or []]
+    foci = [(int(q[0]), float(q[1]) + float(q[3]) / 2, float(q[2]) + dy + float(q[4]) / 2) for q in pl.get("focus") or []]
+    if exh:
+        els.append((exhibit_rect(A, exh["size"]), exh["f"]))
+    return els, foci
+
+
 def l1_geom(st, A, v=4):
     """返回 (bbox, foci, els)：
     els  = [(rect, f_on)] L1 实际元素矩形（站点内容坐标，原点 = rect + PAD；f_on 起才算上屏）—— G-FILL 按其并集面积计，L0 墙 / 网格 / 暗角不算；
@@ -334,11 +346,11 @@ def l1_geom(st, A, v=4):
     v=1 按 P2 之前的旧排版复算（评旧 plan / 旧成片）；旧版 mood（无 bleed 字段）的同图虚化铺底不算主体。"""
     pl = st.get("plugin")
     if pl and pl.get("l1"):  # P6-0：插件声明了自己的 L1 几何（v2_plugins Plugin.l1_rects），否则沿用降级原语几何
-        els = [((float(r[0]), float(r[1]), float(r[2]), float(r[3])), int(r[4])) for r in pl["l1"]]
+        els, foci = plugin_els(st, A)
         box = els[0][0]
         for r, _ in els[1:]:
             box = union(box, r)
-        return box, [(int(f), float(x) + float(w) / 2, float(y) + float(h) / 2) for f, x, y, w, h, *_a in pl.get("focus") or []], els
+        return box, foci, els
     T = A["type"]
     d = st.get("d") or {}
     prim = st["prim"]
@@ -783,8 +795,11 @@ def solo_pic(sh, d):
 def text_rects(st, A):
     """P5.1 特写裁切保护：站内会上屏的正文文字矩形 [(rect_local, f_from, f_to, kind)]（站点标题 / kicker 特写期淡出，不在此列）"""
     pl = st.get("plugin")
-    if pl:  # P6-0：插件站的正文保护只认插件声明（Plugin.text_rects）+ 特写候选
-        out = [((float(r[0]), float(r[1]), float(r[2]), float(r[3])), int(r[4]), int(r[5]), r[6] if len(r) > 6 else "plugin") for r in pl.get("text") or []]
+    if pl:  # P6-0：插件站的正文保护只认插件声明（Plugin.text_rects）+ 特写候选；P6-A：未声明时整块 L1 当正文保护（出镜胶囊闪避 / 特写零半截字都看得见插件内容）
+        if pl.get("text"):
+            out = [((float(r[0]), float(r[1]), float(r[2]), float(r[3])), int(r[4]), int(r[5]), r[6] if len(r) > 6 else "plugin") for r in pl["text"]]
+        else:
+            out = [(r, fo, st["f1"], "plugin") for r, fo in plugin_els(st, A)[0]]
         return out + [(q[1], q[0], st["f1"], "item") for q in focus_rects(st, A, [])]
     T = A["type"]
     d, prim = st.get("d") or {}, st["prim"]
@@ -1179,7 +1194,7 @@ def split_phrase(text):
 
 
 class Compiler:
-    def __init__(self, episode, aspect=None, world=None, stage=True, presenter=True):
+    def __init__(self, episode, aspect=None, world=None, stage=True, presenter=True, plugins=True):
         self.ep = (ROOT / episode).resolve() if not Path(episode).is_absolute() else Path(episode)
         self.errors, self.warns, self.log = [], [], []
         self.grid = json.loads((self.ep / "timeline_grid.json").read_text(encoding="utf-8"))
@@ -1209,7 +1224,7 @@ class Compiler:
             pass
         self.keep_templates = kt
         self._imgcache = {}
-        self.menu = v2_plugins.Menu(self)  # P6-0 点菜调度（无点菜 + 无外部插件时对 plan 零改动）
+        self.menu = v2_plugins.Menu(self, plugins=plugins)  # P6-0 点菜调度（无点菜 + 无外部插件时对 plan 零改动；--no-plugins = 一键回退 P5.1 行为）
 
     # ── 素材 ──
     def _align_images(self):
@@ -1774,7 +1789,29 @@ class Compiler:
         used, seq, flex_done, done_all = {}, [], 0, 0
         for k, p in enumerate(pre):
             prim, dur = p["prim"], p["f1"] - p["f0"]
-            if prim in self.RH_FORCE:
+            forced = None
+            cands_ = self.menu.force_rhythm(p, self.RH_FORCE)  # P6-A：钉段外部插件的站点按插件 rhythm_ok 固定节奏（未钉段 / 无插件 = None，零回归）
+            for fr_ in cands_ or []:  # 依次尝试插件可接受的节奏，取第一个不造成同节奏连跑超限的
+                cls_ = rh_class(prim, fr_)
+                t_ = 0
+                for x in reversed(seq):
+                    if x != cls_:
+                        break
+                    t_ += 1
+                la_ = 0
+                for q in pre[k + 1:]:
+                    if rh_class(q["prim"], self.RH_FORCE.get(q["prim"])) != cls_:
+                        break
+                    la_ += 1
+                if t_ + 1 + la_ <= mr:
+                    forced = fr_
+                    break
+                p["menu_rhythm_block"] = f"插件可用节奏 {cands_} 都会让同节奏连跑 > {mr} 站"
+            if forced:
+                p.pop("menu_rhythm_block", None)
+            if forced:
+                r = forced
+            elif prim in self.RH_FORCE:
                 r = self.RH_FORCE[prim]
             else:
                 opts = list(self.RH_FLEX.get(prim, ("reveal",)))
@@ -1834,7 +1871,7 @@ class Compiler:
         if prim == "verdict":
             d["alt"] = self._vcount % 2
             self._vcount += 1
-        if st["rhythm"] == "solo" and prim in self.RH_FLEX:
+        if st["rhythm"] == "solo" and prim in self.RH_FLEX and not p.get("menu_plugin"):  # P6-A：钉段插件站的 solo 只是节奏分类（插件自己就是单一巨型主体），不生成 solo 子画面
             if prim == "notes":
                 shots = [{"f": it["f"], "big": it["value"], "small": it.get("label") or "", "num": True} for it in d.get("items") or []]
             elif prim == "checklist":
@@ -3085,8 +3122,9 @@ def main():
     ap.add_argument("--strict", action="store_true", help="有 ERROR 时退出码 1")
     ap.add_argument("--no-stage", action="store_true", help="不把图片暂存进 studio/public/_v2/")
     ap.add_argument("--no-presenter", action="store_true", help="即使有 myvideo.mp4 也不挂真人出镜胶囊")
+    ap.add_argument("--no-plugins", action="store_true", help="P6：不调度任何外部插件（内置原语照旧，点菜里的外部插件全部降级）—— 一键回退 / 回归对拍")
     a = ap.parse_args()
-    c = Compiler(a.episode, a.aspect, a.world, stage=not a.no_stage, presenter=not a.no_presenter)
+    c = Compiler(a.episode, a.aspect, a.world, stage=not a.no_stage, presenter=not a.no_presenter, plugins=not a.no_plugins)
     plan, pre = c.compile()
     out = Path(a.out) if a.out else c.ep / "v2_plan.json"
     if not out.is_absolute():

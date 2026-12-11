@@ -304,6 +304,8 @@ class Plugin(BasePlugin):
     def eligible(self, c: SegCtx) -> float | None: ...   # 语义匹配分 0..1；None = 本站不适用（默认 0.5）
     def build(self, c: SegCtx) -> dict: ...              # → stations[i].plugin.d（前端 props.d），JSON 可序列化、无 NaN
     def l1_rects(self, d, c) -> list | None: ...         # [[x, y, w, h, f_on], …] 站点内容坐标；None = 沿用降级原语几何
+                                                         # ⚠ 画了 StationHead 就必须把标题矩形也登记进来（见 §12 head_rect），否则镜头只框主体、标题被裁成半截
+                                                         # ⚠ L1 并集要撑起画面：G-FILL 要求覆盖 ≥ 35% 安全区（相机大景 W = 0.72× 也算在内）
     def focus(self, d, c) -> list | None: ...            # [[f, x, y, w, h, anchor], …] anchor ∈ 'c'|'l'|'n'；None = 不做相机特写
     def text_rects(self, d, c) -> list | None: ...       # [[x, y, w, h, f_from, f_to, kind], …] 特写零半截字保护
     def events(self, d, c) -> list | None: ...           # [{"f", "slot", "w"?, "v"?, "pr"?}] 句级音效；None = 沿用降级原语
@@ -515,8 +517,9 @@ class Plugin(BasePlugin):
    - 层级频控：**B** 单期 ≤4、间隔 ≥25s；**C** 单期 ≤2、间隔 ≥60s。内置 flow 算 B、burst 算 C，一起计数；
    - `meta.freq`；相邻站不重样；单插件时长 ≤35%；
    - 同帧 GLStage 上下文 ≤2（按挂载窗口计）。
-3. `menu_mode = only`：只上点了的 B / C 类（未点的 flow / burst 也不上），A 类内置主菜常驻；`auto`：忽略 menu_picks。
-4. 插件站默认**不做相机特写**（`focus()` 返回 None），相机只在 W / M 景别间推拉，由你在画内表演。需要特写时自己返回 focus 矩形。
+3. 钉段到外部插件时，编译器把该站节奏固定为插件 `rhythm_ok` 里第一个不造成「同节奏连跑 > 2」的值（solo 只作节奏分类，不生成 solo 子画面）；都不行就降级并写明原因。
+4. `menu_mode = only`：只上点了的 B / C 类（未点的 flow / burst 也不上），A 类内置主菜常驻；`auto`：忽略 menu_picks。
+5. 插件站默认**不做相机特写**（`focus()` 返回 None），相机只在 W / M 景别间推拉，由你在画内表演。需要特写时自己返回 focus 矩形。
 
 ---
 
@@ -525,7 +528,7 @@ class Plugin(BasePlugin):
 | # | 红线 | 怎么做 | 拦截 |
 |---|---|---|---|
 | 1 | **确定性**：一切运动都是 `f(frame)` 的纯函数 | 禁止 `Math.random` / `Date` / `performance.now` / `requestAnimationFrame` / `setTimeout` / 跨帧累加状态（`x += v`）/ 物理引擎步进；"随机感"一律 `hash01(s.id, …)`；粒子用闭式轨迹 `p(t) = p0 + v·t + ½a·t²` | check_plugins 静态扫描 |
-| 2 | **主题解耦**：颜色只从 `ctx.th` 取 | 禁止写死 `#E3262F` / `rgb(…)` / `0xE3262F` / GLSL `vec3(0.89,0.15,0.18)`；着色器颜色用 uniform 传入；中性色（黑白灰）允许 | G-SKIN |
+| 2 | **主题解耦**：颜色只从 `ctx.th` 取 | 禁止写死 `#E3262F` / `rgb(…)` / `0xE3262F` / GLSL `vec3(0.89,0.15,0.18)`；着色器颜色用 uniform 传入；中性色（黑白灰）允许。GLSL 里的**非颜色**常量向量（法线 / 光照方向 / 视线 / UV 偏移 / 亮度权重）在**同一行**加 `// g-skin-ok 说明` 或 `/* g-skin-ok */` 豁免：只豁免 `vec3/vec4`，`#hex` / `rgb()` / `0x` 永不豁免；豁免行里出现 `col / color / tint / ink / glow / marker / accent / paper / bg / rgb / c =` 等颜色语义仍判 FAIL | G-SKIN |
 | 3 | **三画幅原生适配** | 所有尺寸由 `ctx.box`、`ctx.A.type`、`ctx.A.minFont` 推出，禁止写死 1920 / 1080 / 1440；字号不得小于 `A.minFont` | check WARN + 目检 |
 | 4 | **9:16 交互区**：屏幕 `x ≥ 940, y ∈ [560, 1760]` 不许有任何内容 | 宿主已把 `box` 右缘限制在屏幕 ≤932；3D 物体（含近景粒子）不许画到 box 外依赖裁切制造半截字；`l1_rects` 会被逐 2 帧投影复核 | 编译期 ERROR |
 | 5 | **素材完整**：证物图全程完整绘制，推近 / 鱼眼之前先完整展示全貌 ≥20 帧；`keep` 保护区不遮 | 用 `containIn` 零裁切 | 目检 + G-ASSET |
@@ -567,4 +570,32 @@ class Plugin(BasePlugin):
 | `[V2-GPU-BUDGET]` | 同帧 >2 个 GLStage | 每站只用 1 个；编译器门禁本应拦截，出现说明插件内部多建了 |
 | 报告「点菜调度」写「降为备选」 | 频控 / 数据 / 节奏 / 时长不满足 | 看原因换钉段，或调整 `meta.duration` / `assets` |
 | 画面里还是旧原语 | 插件未注册 / `eligible` 返回 None / 被频控拒配 | 看报告「插件拒配」 |
+
+---
+
+## 12. 官方参考实现（P6-A 首批 6 道，照着写最快）
+
+| id | 层级 | slots | 渲染 | 看点 |
+|---|---|---|---|---|
+| `fisheye_mark` | A | evidence | WebGL2 原生 | 与内置 evidence 同版式（横屏单图标题占左 25% 侧栏）；p=0 时恒等映射守红线 4；荧光笔在源图坐标里随畸变弯曲；DOM 右键菜单自适应左右 |
+| `colorize_reveal` | A | mood, evidence | WebGL2 两 pass + FBO | colorize.py 4-pass 压成 2-pass；深 / 浅世界不同的发光混合；LUMA 常量用 `g-skin-ok` |
+| `prompt_typer` | A | verdict, notes | DOM + CSS 3D | 版式（字号 / 折行 / 卡高）全在 Python 算好放进 d，前端零重复；回复卡在离站过场前留足停留 |
+| `ruler_progress` | A | bars, notes | DOM + SVG | 量程 / 刻度在 Python 算；区间值「1%~4%」画成区间条；`rollText` 精确回到原文 |
+| `route_3d` | B | flow | three（ShaderMaterial / TubeGeometry） | 程序化地球（不请求贴图）；GL 与 DOM 标牌共用同一个 project() 纯函数；城市名表落真实经纬度 |
+| `dolly_illusion` | B | flow, burst | three + Canvas2D 卡面 | perspective-illusion 的 level 相机 + 镜头位移 + 保宽 Dolly Zoom；长焦透视补偿让平面态精确拼成网格；uniform 数组必须按声明长度补齐 |
+
+通用经验（都踩过）：
+
+```python
+def head_rect(c):  # 画了 StationHead 的插件都要把它加进 l1_rects
+    bx, by, bw, _ = c.box
+    T = c.A["type"]
+    w = min(bw, max(300.0, vlen(c.title) * T["h2"] * 1.02, vlen(c.kicker) * T["label"] * 1.2))
+    return [bx, by, w, head_h(c.A), c.t1]
+```
+
+- 站点的 `f1 − 14` 起就是离站过场：所有"最终态"（回复卡、读数落定、聚拢）要在 `f1 − 30` 前完成；
+- three 的 `uniform vec4 arr[6]` 必须传满 6 个（不足补占位），否则渲染时报 `Cannot read properties of undefined (reading 'toArray')`；
+- 类型注解里写 `THREE.Mesh` 需要 `import type * as THREE from 'three'`（只从 `api` 解构出的 `THREE` 是值，不是命名空间，tsc 会报 TS2503）；
+- 一键回退：`python pipeline/v2_compile.py --episode … --no-plugins` 关闭全部外部插件（与 P5.1 输出逐字节一致）。
 

@@ -1,0 +1,27 @@
+{
+  "id": "colorize_reveal",
+  "name_zh": "黑白旋焦上色",
+  "tier": "narrative",
+  "version": "1.0.0",
+  "status": "beta",
+  "renderer": "webgl",
+  "slots": ["mood", "evidence"],
+  "fallback_prim": "mood",
+  "desc": "画面从黑白 + 旋转模糊开场，色彩带着水平动感模糊从左扫入，旋焦从中心向外收敛，最后停在带柔和丁达尔微光的彩色定格——给氛围段一个「回忆变现实」的呼吸位。",
+  "scenes": ["开场 / 转场氛围", "实拍现场", "人物 / 产品实拍", "回忆 → 现实的叙事转折"],
+  "assets": { "min_images": 1, "max_images": 1, "needs": "mood 的实拍图（出血版铺满），或 evidence 第 1 张图（整图 contain，只在钉段时上）" },
+  "duration": { "min_sec": 3, "max_sec": 12 },
+  "freq": { "maxPer": 2, "cooldownSec": 30 },
+  "aspects": {
+    "16:9": "出血 mood 铺满内容盒 + 底部压图标题；其余整图 contain",
+    "9:16": "同上，内容盒右缘 ≤ 932；标题按内容盒宽度自适应字号",
+    "3:4": "同上"
+  },
+  "worlds": "all",
+  "cost": { "ms_per_frame": 5, "gl_contexts": 1 },
+  "sfx": ["whoosh_deep", "flash_snap"],
+  "rhythm_ok": ["reveal", "solo"],
+  "stage": "content",
+  "min_score": 0.5,
+  "author": "P6-A · 算法移植自 vibe-motion/colorize（colorize.py 的单彩渐变 / 动感模糊 / 旋焦 / 丁达尔着色器链）"
+}

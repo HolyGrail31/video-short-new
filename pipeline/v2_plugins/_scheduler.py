@@ -25,15 +25,18 @@ TIER_ZH = {"narrative": "A 叙事主菜", "spatial": "B 空间穿梭", "hero_fx"
 
 
 class Menu:
-    def __init__(self, comp):
+    def __init__(self, comp, plugins=True):
         self.c = comp
         self.m = sys.modules[type(comp).__module__]  # 编译器模块（content_box / screen_rect / PAD / jround …），避免循环 import
         v2 = comp.nar.get("v2") or {}
         raw = v2.get("menu_picks") or []
         self.reg, notes = load_registry()
         self.entries = {e["id"]: e for e in self.reg.get("plugins") or []}
-        self.ext = {k: e for k, e in self.entries.items() if not e.get("builtin")}
-        self.impls, ierrs = load_impls(set(self.ext))
+        self.ext = {k: e for k, e in self.entries.items() if not e.get("builtin")} if plugins else {}
+        self.impls, ierrs = load_impls(set(self.ext)) if plugins else ({}, [])
+        if not plugins:
+            self.entries = {k: e for k, e in self.entries.items() if e.get("builtin")}
+            notes.append("--no-plugins：本次不调度任何外部插件")
         self.notes = notes + ierrs
         self.mode = v2.get("menu_mode") or ("prefer" if raw else "auto")
         if self.mode not in MODES:
@@ -105,7 +108,8 @@ class Menu:
                     C.warns.append(f"点菜 #{pk['i'] + 1} {pk['id']}：钉段 {sid} 不存在")
                     continue
                 slots = [pk["id"]] if e.get("builtin") else list(e.get("slots") or [])
-                slot = next((s for s in slots if s in pre[k]["C"]), None)
+                nat = pre[k]["order"][0] if pre[k]["order"] else None  # 优先保留本段原本的原语（叙事稿声明 / 偏好序第一）
+                slot = nat if (nat in slots and nat in pre[k]["C"]) else next((s for s in slots if s in pre[k]["C"]), None)
                 if not slot:
                     pk["status"].append(f"{sid} 缺 {'/'.join(slots)} 所需数据 → 未钉")
                     C.warns.append(f"点菜 #{pk['i'] + 1} {pk['id']}：{sid} 缺少 {'/'.join(slots)} 需要的数据（见 narrative_spec V2 段）→ 降为备选")
@@ -172,6 +176,19 @@ class Menu:
             elif not p["explicit"]:
                 p["order"] = [c for c in p["order"] if c not in banned] or p["order"]
 
+    def force_rhythm(self, p, rh_force):
+        """钉段到外部插件的站点：返回插件可接受的节奏候选（reveal 优先；solo 只作节奏分类，不生成 solo 子画面）；
+        原语本身的固定节奏已在 rhythm_ok 里 / 非钉段 → None（编译器照常分配，零回归）"""
+        pk = p.get("menu_plugin")
+        e = self.ext.get(pk["id"]) if pk else None
+        if not e:
+            return None
+        ok = list(e.get("rhythm_ok") or ["reveal"])
+        nat = rh_force.get(p["prim"])
+        if nat and nat in ok:
+            return None
+        return [r for r in ("reveal", "solo") if r in ok] or ok[:1]
+
     # ── 阶段 2：站点建好之后（外部插件就地升级） ──
     def _imgs(self, d):
         out, seen = [], set()
@@ -205,7 +222,9 @@ class Menu:
 
     def _static_why(self, st, e, c):
         ok_r = e.get("rhythm_ok") or ["reveal"]
-        if st.get("rhythm") not in ok_r or (st.get("rhythm") == "solo" and st["d"].get("solo")):
+        if st.get("rhythm") == "solo" and st["d"].get("solo"):
+            return "本站是 solo 子画面快切节奏（插件不接管）"
+        if st.get("rhythm") not in ok_r:
             return f"节奏 {st.get('rhythm')} 不在 rhythm_ok {ok_r}"
         du = e.get("duration") or {}
         if du.get("min_sec") and c.dur_sec < du["min_sec"]:
@@ -259,6 +278,8 @@ class Menu:
                 r = fn(d, c)
                 if r is not None:
                     pl[key] = [list(x) for x in r]
+            if pl.get("l1") and not st["f0"]:  # 首站 SegCtx.t1 = 6（cue 下限），上屏帧按真实到站帧 0 记
+                pl["l1"] = [x[:4] + [0 if x[4] == c.t1 else x[4]] + x[5:] for x in pl["l1"]]
             ev = impl.events(d, c)
             if ev is not None:
                 self.ev_override[st["id"]] = (ev, impl.impacts(d, c) or [])
@@ -281,6 +302,10 @@ class Menu:
             st = stations[k]
             c = self.ctx(k, st, pre[k], e, pk, "pin")
             why = self._static_why(st, e, c) or self._dyn_why(k, pk["id"], e, stations, total)
+            if why and pre[k].get("menu_rhythm_block") and why.startswith("节奏"):
+                why = pre[k]["menu_rhythm_block"]
+            elif why and why.startswith("节奏") and st["prim"] == "verdict" and st["d"].get("solo"):
+                why = f"{why}（verdict 本画幅放不下整站，已自动改 solo 逐条满屏）"
             sc = None if why else (self.impls[pk["id"]].eligible(c) if pk["id"] in self.impls else 0.5)
             if not why and sc is None:
                 why = "eligible() 判定本站不适用"
@@ -357,12 +382,13 @@ class Menu:
             Z = A.get("zone")
             if Z and pl.get("l1"):
                 lim = Z["x"] - SPEC["shot"]["zoneMargin"]
+                pels, _foci = self.m.plugin_els(s, A)
                 for f in range(s["t1"], s["f1"], 2):
                     hit = None
-                    for r in pl["l1"]:
-                        if f < r[4]:
+                    for r, fon in pels:
+                        if f < fon:
                             continue
-                        sr = self.m.screen_rect(st, k, tuple(r[:4]), f, A)
+                        sr = self.m.screen_rect(st, k, tuple(r), f, A)
                         if sr and sr[0] + sr[2] > lim + 0.5:
                             hit = (f, sr[0] + sr[2])
                             break

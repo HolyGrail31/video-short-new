@@ -1,0 +1,27 @@
+{
+  "id": "dolly_illusion",
+  "name_zh": "长焦扁平 → 3D 视错觉展开",
+  "tier": "spatial",
+  "version": "1.0.0",
+  "status": "beta",
+  "renderer": "webgl",
+  "slots": ["flow", "burst"],
+  "fallback_prim": "flow",
+  "desc": "长焦镜头（FOV≈4°）把一组语义卡片 / 素材卡压成一张整齐的平面海报，口播说完后镜头 Dolly Zoom：保持主体宽度不变、视场拉到 ≈38°，原来「平铺」的卡片其实前后错落，纵深瞬间炸开；再绕拐角斜看，揭示斜向排列。",
+  "scenes": ["要点总览后的高潮揭示", "多图并列的空间化", "「表面平静、背后有纵深」的叙事反转", "章节收束"],
+  "assets": { "min_images": 0, "max_images": 6, "needs": "flow 的 3~6 个节点（文字卡），或 burst 的 3~6 张本段图（素材卡）" },
+  "duration": { "min_sec": 4, "max_sec": 14 },
+  "freq": { "maxPer": 2, "cooldownSec": 40 },
+  "aspects": {
+    "16:9": "平面态 3×2 / 1×3 网格；展开后纵深沿镜头轴",
+    "9:16": "平面态 2 列 / 1 列；画布在内容盒内（右缘 ≤ 932），拐角摆幅 16°",
+    "3:4": "平面态 2×2 / 2×3 网格"
+  },
+  "worlds": "all",
+  "cost": { "ms_per_frame": 4, "gl_contexts": 1 },
+  "sfx": ["whoosh_deep", "tech_pulse", "burst_boom"],
+  "rhythm_ok": ["reveal"],
+  "stage": "content",
+  "min_score": 0.5,
+  "author": "P6-A · 相机算法提炼自 vibe-motion/perspective-illusion（level 相机 + 镜头位移 + 保宽 Dolly Zoom + 绕焦点 yaw；不含 4-pass 线稿与 32× 子采样）"
+}

@@ -1,0 +1,27 @@
+{
+  "id": "route_3d",
+  "name_zh": "3D 地球航线 / 资金飞线",
+  "tier": "spatial",
+  "version": "1.0.0",
+  "status": "beta",
+  "renderer": "webgl",
+  "slots": ["flow"],
+  "fallback_prim": "flow",
+  "desc": "一颗程序化经纬网格地球（点阵 + 边缘大气光）缓缓转到当前路段；口播说到哪一站，发光贝塞尔飞线就从上一站拉到这一站，节点亮起脉冲环并弹出标牌。流程 / 资金传导 / 航线都能用。",
+  "scenes": ["航线 / 物流路径", "资金从 A 流向 B", "供应链传导", "多国 / 多城市串联"],
+  "assets": { "min_images": 0, "max_images": 0, "needs": "flow 的 2~5 个节点（口播原句）；节点文字里出现港口 / 城市名时自动落到真实经纬度" },
+  "duration": { "min_sec": 4, "max_sec": 14 },
+  "freq": { "maxPer": 2, "cooldownSec": 25 },
+  "aspects": {
+    "16:9": "地球居中（直径 ≈ 92% 短边），标牌沿径向向两侧展开",
+    "9:16": "地球在内容盒内（右缘 ≤ 932），标牌夹在画布内，向左翻转不越界",
+    "3:4": "地球居中偏上，标牌上下左右自适应"
+  },
+  "worlds": "all",
+  "cost": { "ms_per_frame": 4, "gl_contexts": 1 },
+  "sfx": ["tech_pulse", "whoosh_deep"],
+  "rhythm_ok": ["reveal"],
+  "stage": "content",
+  "min_score": 0.5,
+  "author": "P6-A · 构图参考 vibe-motion/threejs-earth（不用 Puppeteer / CDN / 外网贴图，程序化地球）"
+}

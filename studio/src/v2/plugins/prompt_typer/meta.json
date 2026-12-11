@@ -1,0 +1,55 @@
+{
+  "id": "prompt_typer",
+  "name_zh": "AI 提示词 3D 打字机",
+  "tier": "narrative",
+  "version": "1.0.0",
+  "status": "beta",
+  "renderer": "css3d",
+  "slots": [
+    "verdict",
+    "notes"
+  ],
+  "fallback_prim": "verdict",
+  "desc": "一个极简 AI 对话输入框带着 3D 透视倾斜缓缓摆正，按口播逐字敲出本段的核心金句 / 结论（光标闪烁），说完即「发送」高亮，结论以回复卡落下。",
+  "scenes": [
+    "一句话结论",
+    "操作口诀",
+    "AI 帮你总结",
+    "免责 / 提醒话术"
+  ],
+  "assets": {
+    "min_images": 0,
+    "max_images": 0,
+    "needs": "verdict 的 items（+ 可选印章）或 notes 的数字条目；可在 units[i].plugin.prompt_typer.text 指定要敲的原话"
+  },
+  "duration": {
+    "min_sec": 3.5,
+    "max_sec": 12
+  },
+  "freq": {
+    "maxPer": 2,
+    "cooldownSec": 35
+  },
+  "aspects": {
+    "16:9": "输入框占内容盒 74% 宽，最多 3 行；倾斜 rotateX 9.2° → −2.2°、rotateY 0° → 10.5°",
+    "9:16": "输入框占内容盒 90% 宽，最多 5 行；rotateY 上限 6°，右缘永不越 932",
+    "3:4": "输入框占内容盒 88% 宽，最多 4 行"
+  },
+  "worlds": "all",
+  "cost": {
+    "ms_per_frame": 1,
+    "gl_contexts": 0
+  },
+  "sfx": [
+    "mech_tick",
+    "tech_pulse",
+    "stamp_slam"
+  ],
+  "rhythm_ok": [
+    "reveal",
+    "solo"
+  ],
+  "stage": "content",
+  "min_score": 0.5,
+  "author": "P6-A · 视觉形态参考 vibe-motion/claude-typer（纯本地重写，不访问任何远程站点）"
+}

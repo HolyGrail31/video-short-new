@@ -224,3 +224,8 @@
 - **G-SKIN** 递归扫描 `studio/src/v2/**`，新增 three.js `0xRRGGBB` 与 GLSL `vec3/vec4` 常量色检查（仅 plugins/）。
 - **一键工具**：`node tools/sync_plugins.mjs`（或双击根目录 `sync_plugins.cmd`）→ `plugins/registry.json` + `plugins/index.ts` 静态导入表 + 根目录 **`index_v2.html`** 菜谱；`node tools/check_plugins.mjs [--episode work/<期号>]`（或 `check_plugins.cmd`）→ meta / 同步 / 确定性扫描 / 前后端对拍 / python 载入 / tsc / G-SKIN / 可选 dry-run 编译。
 - **外部 AI 规范**：`docs/PLUGIN_CONTRACT.md`（插件红宝书）+ `docs/plugin_example/hello_cube/`（完整可编译 Hello 3D 范例，不在正式菜单里）。
+
+### V2.7 P6-A（2026-12-12）：首批 6 道外部插件入库 + G-SKIN 着色器豁免
+- **6 道插件**（`studio/src/v2/plugins/<id>/` + `pipeline/v2_plugins/<id>.py`，规范见 `docs/PLUGIN_CONTRACT.md §12`）：A 类 `fisheye_mark`（evidence，鱼眼凸起 + 摩尔纹荧光笔 + 可选右键菜单 `opts.menu`）· `colorize_reveal`（mood / evidence，黑白旋焦上色）· `prompt_typer`（verdict / notes，AI 提示词 3D 打字机）· `ruler_progress`（bars / notes，精密标尺进度）；B 类 `route_3d`（flow，程序化 3D 地球飞线）· `dolly_illusion`（flow / burst，长焦扁平 → Dolly Zoom 视错觉）。素材参考 `D:\浙大猫学长\skills-main`（vibe-motion/skills）与 `D:\浙大猫学长\fisheye-motion-src`，全部本地重写：零网络请求 / 零 CDN / 零离线 Python 渲染。
+- **G-SKIN**：`plugins/` 下 GLSL `vec3/vec4` 非颜色常量可行内 `// g-skin-ok` / `/* g-skin-ok */` 豁免（hex / rgb / 0x 永不豁免；豁免行出现颜色语义标识符仍 FAIL）。
+- **编译器**：插件 L1 在竖屏挂件时自动下移 exhibit_dy 并补挂件矩形（`plugin_els`）；未声明 text_rects 的插件整块 L1 当正文保护；钉段外部插件按 `rhythm_ok` 固定节奏（不造成同节奏连跑超限才生效）；`--no-plugins` 一键关闭全部外部插件（三期对拍与 P5.1 逐字节一致）。

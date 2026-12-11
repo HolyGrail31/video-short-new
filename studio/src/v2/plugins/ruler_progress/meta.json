@@ -1,0 +1,54 @@
+{
+  "id": "ruler_progress",
+  "name_zh": "精密标尺进度条",
+  "tier": "narrative",
+  "version": "1.0.0",
+  "status": "beta",
+  "renderer": "dom",
+  "slots": [
+    "bars",
+    "notes"
+  ],
+  "fallback_prim": "bars",
+  "desc": "工业风精密刻度尺：到站时标尺在场、读数显示 ??；口播说到哪个数，哪把尺子的游标就平滑滑到真实刻度位置，进度条跟着填满，读数滚定并高亮（数字精确回到原文）。专治无图数据段。",
+  "scenes": [
+    "同单位数据比较",
+    "红灯线 / 过热线",
+    "进度 / 完成率",
+    "目标 vs 实际"
+  ],
+  "assets": {
+    "min_images": 0,
+    "max_images": 0,
+    "needs": "bars.rows 或 notes.items 里 1~4 个带数字的条目（同单位共用量程，不同单位各自量程）"
+  },
+  "duration": {
+    "min_sec": 3.5,
+    "max_sec": 12
+  },
+  "freq": {
+    "maxPer": 3,
+    "cooldownSec": 20
+  },
+  "aspects": {
+    "16:9": "标尺横跨内容盒，最多 4 把纵排",
+    "9:16": "标尺宽 = 内容盒（右缘 ≤ 932），刻度数字自动隔一显示",
+    "3:4": "标尺横跨内容盒，最多 4 把纵排"
+  },
+  "worlds": "all",
+  "cost": {
+    "ms_per_frame": 1,
+    "gl_contexts": 0
+  },
+  "sfx": [
+    "mech_tick",
+    "tech_pulse"
+  ],
+  "rhythm_ok": [
+    "reveal",
+    "solo"
+  ],
+  "stage": "content",
+  "min_score": 0.5,
+  "author": "P6-A · 视觉参考 sxhzju/ruler-progress-animator（纯本地 SVG 重写）"
+}

@@ -1,0 +1,56 @@
+{
+  "id": "card_eruption",
+  "name_zh": "天女散花 3D 翻转",
+  "tier": "hero_fx",
+  "version": "1.0.0",
+  "status": "beta",
+  "renderer": "webgl",
+  "slots": ["burst"],
+  "fallback_prim": "burst",
+  "desc": "复刻猫学长经典开场/高潮：暗场轮廓光锚点 → 30+ 卡片沿 Z 轴迎面炸出（带近景擦镜纵深）→ 半空 3D 齐刷刷翻面统一为主题发光结论卡（或真实多图弧形展阵）→ 镜面倒影地板缓慢推镜，动中有静。",
+  "scenes": [
+    "开场 5 秒视觉钩子",
+    "多图密集盘点（四大金刚 / 概念股群像）",
+    "全片最高潮观点收敛"
+  ],
+  "assets": {
+    "min_images": 3,
+    "max_images": 6,
+    "needs": "3~6 张本段对齐素材图（自动搭配 28 张氛围卡撑起 3D 信息海洋纵深）"
+  },
+  "duration": {
+    "min_sec": 3.5,
+    "max_sec": 12
+  },
+  "freq": {
+    "maxPer": 2,
+    "cooldownSec": 60
+  },
+  "aspects": {
+    "16:9": "横屏宽幅 3D 扇形信息走廊 + 镜面地板缓推（展阵模式 3×2）",
+    "9:16": "竖屏纵深信息墙，严格裁切在内容盒内（右缘 ≤ 932 避让交互区，展阵模式 2×3）",
+    "3:4": "中幅立体卡阵 + 镜面倒影推镜（展阵模式 2×3）"
+  },
+  "worlds": "all",
+  "cost": {
+    "ms_per_frame": 11,
+    "gl_contexts": 1
+  },
+  "sfx": ["burst_boom", "paper_flip", "whoosh_deep"],
+  "rhythm_ok": ["reveal"],
+  "stage": "content",
+  "opts": {
+    "land_mode": {
+      "type": "text",
+      "default": "unify",
+      "label": "落地模式（unify 翻面统一 / showcase 多图展阵）"
+    },
+    "show_head": {
+      "type": "bool",
+      "default": false,
+      "label": "显示顶部站点标题"
+    }
+  },
+  "min_score": 0.55,
+  "author": "P6-A Gemini 3D Plugin"
+}

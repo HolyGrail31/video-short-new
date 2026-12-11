@@ -1,0 +1,28 @@
+{
+  "id": "fisheye_mark",
+  "name_zh": "鱼眼凸起 + 荧光笔",
+  "tier": "narrative",
+  "version": "1.0.0",
+  "status": "beta",
+  "renderer": "webgl",
+  "slots": ["evidence"],
+  "fallback_prim": "evidence",
+  "desc": "证物图先完整展示全貌，再按口播推镜到被点名的区域：球面鱼眼凸起局部放大（边缘轻微光学色散）+ 屏摄摩尔纹与暗角 + 荧光笔从左到右划重点；可选在焦点旁弹出右键语义小菜单。",
+  "scenes": ["K 线关键位", "公告 / 条款关键句", "截图里的关键数字", "单证上的关键字段"],
+  "assets": { "min_images": 1, "max_images": 3, "needs": "evidence 站第 1 张图 + narrative.marks（荧光笔框 + 口播 cue）；没有 marks 的证物站不上" },
+  "duration": { "min_sec": 3.5, "max_sec": 14 },
+  "freq": { "maxPer": 4, "cooldownSec": 12 },
+  "aspects": {
+    "16:9": "标题下方整图 contain 零裁切；推镜在图框内完成，菜单向右弹出",
+    "9:16": "整图在内容盒内（右缘 ≤ 932）；菜单靠右放不下自动向左弹出，相机不推近",
+    "3:4": "整图 contain 居中；菜单向右 / 向左自适应"
+  },
+  "worlds": "all",
+  "cost": { "ms_per_frame": 3, "gl_contexts": 1 },
+  "sfx": ["marker_wipe", "whoosh_deep", "mech_tick"],
+  "rhythm_ok": ["reveal"],
+  "stage": "content",
+  "opts": { "menu": { "type": "bool", "default": false, "label": "右键语义菜单" } },
+  "min_score": 0.5,
+  "author": "P6-A · 着色器思路改编自 vibe-motion/fisheye-motion（桶形畸变 / 摩尔纹 / 暗角 / 标注块）"
+}
