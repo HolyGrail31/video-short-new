@@ -103,6 +103,8 @@ uniform vec3 uGlow;
 uniform vec2 uRes;
 const vec3 LUMA = vec3(0.299, 0.587, 0.114); // g-skin-ok 亮度权重（非颜色）
 const vec2 SUN = vec2(0.9, 0.08);
+// P6-A 修复：pass A 写进 FBO 时屏幕顶（p.y=+1）落在纹理 t=1，而这里 uv 以顶为 0 → 采 FBO 必须翻 Y，否则整图上下倒立
+vec4 tapSrc(vec2 q) { return texture(src, vec2(q.x, 1.0 - q.y)); }
 void main() {
   vec2 cen = vec2(0.5);
   vec2 p = (uv - cen) * vec2(uAspect, 1.0);
@@ -113,9 +115,9 @@ void main() {
     float cs = cos(a);
     float sn = sin(a);
     vec2 q = vec2(cs * p.x - sn * p.y, sn * p.x + cs * p.y) / vec2(uAspect, 1.0) + cen;
-    if (q.x >= 0.0 && q.x <= 1.0 && q.y >= 0.0 && q.y <= 1.0) { sp += texture(src, q).rgb; n += 1.0; }
+    if (q.x >= 0.0 && q.x <= 1.0 && q.y >= 0.0 && q.y <= 1.0) { sp += tapSrc(q).rgb; n += 1.0; }
   }
-  vec3 sharp = texture(src, uv).rgb;
+  vec3 sharp = tapSrc(uv).rgb;
   float dd = length((uv - 0.5) * vec2(uAspect, 1.0)) / max(uAspect, 1.0);
   float keep = uDisc > 0.0 ? 1.0 - smoothstep(uDisc * 0.55, uDisc, dd) : 0.0;
   vec3 c = mix(sp / max(n, 1.0), sharp, keep);
@@ -124,7 +126,7 @@ void main() {
   for (int y = -2; y <= 2; y++) {
     for (int x = -2; x <= 2; x++) {
       float w = exp(-float(x * x + y * y) / 3.0);
-      vec3 t = texture(src, uv + vec2(float(x), float(y)) * 7.0 / uRes).rgb;
+      vec3 t = tapSrc(uv + vec2(float(x), float(y)) * 7.0 / uRes).rgb;
       b += t * smoothstep(0.5, 1.0, max(max(t.r, t.g), t.b)) * w;
       bn += w;
     }
@@ -134,7 +136,7 @@ void main() {
   for (int i = 0; i < 16; i++) {
     float t = float(i) / 15.0;
     float w = exp(-t);
-    vec3 a = texture(src, mix(uv, SUN, t * 0.26)).rgb;
+    vec3 a = tapSrc(mix(uv, SUN, t * 0.26)).rgb;
     ray += a * smoothstep(0.72, 1.0, max(max(a.r, a.g), a.b)) * w;
     rn += w;
   }

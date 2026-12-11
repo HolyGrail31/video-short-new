@@ -1200,6 +1200,7 @@ class Compiler:
         self.grid = json.loads((self.ep / "timeline_grid.json").read_text(encoding="utf-8"))
         npath = self.ep / "narrative.json"
         self.nar = json.loads(npath.read_text(encoding="utf-8")) if npath.is_file() else {}
+        self.v2_menu = self._load_v2_menu()  # P6-A：工程根目录 v2_menu.json（index_v2.html 一键下载）→ 覆盖 narrative.json 的 v2 点菜字段；文件不存在 = 零变化
         v2 = self.nar.get("v2") or {}
         self.aspect = aspect or v2.get("aspect") or "16:9"
         self.world = world or v2.get("world") or "crimson"
@@ -1225,6 +1226,39 @@ class Compiler:
         self.keep_templates = kt
         self._imgcache = {}
         self.menu = v2_plugins.Menu(self, plugins=plugins)  # P6-0 点菜调度（无点菜 + 无外部插件时对 plan 零改动；--no-plugins = 一键回退 P5.1 行为）
+
+    # ── P6-A 点菜文件 ──
+    V2_MENU_KEYS = ("aspect", "world", "menu_mode", "menu_picks")
+
+    def _load_v2_menu(self):
+        """work/<期号>/v2_menu.json 存在 → 只取 aspect / world / menu_mode / menu_picks 覆盖 self.nar["v2"]（仅内存，不回写 narrative.json）。
+        也接受 {"v2": {...}} 包一层的写法。不存在 → 返回 None，后续行为与旧版 100% 一致。"""
+        mp = self.ep / "v2_menu.json"
+        if not mp.is_file():
+            return None
+        try:
+            raw = json.loads(mp.read_text(encoding="utf-8-sig"))
+        except Exception as e:
+            self.errors.append(f"v2_menu.json 不是合法 JSON（{e}）→ 已忽略，沿用 narrative.json 的 v2")
+            return {"path": mp, "applied": [], "keys": [], "n_picks": 0, "bad": True}
+        if isinstance(raw, dict) and isinstance(raw.get("v2"), dict):
+            raw = raw["v2"]
+        if not isinstance(raw, dict):
+            self.errors.append("v2_menu.json 顶层必须是对象 {aspect, world, menu_mode, menu_picks} → 已忽略")
+            return {"path": mp, "applied": [], "keys": [], "n_picks": 0, "bad": True}
+        v2 = dict(self.nar.get("v2") or {})
+        applied = []
+        for k in self.V2_MENU_KEYS:
+            if k in raw and raw[k] is not None:
+                if v2.get(k) != raw[k]:
+                    applied.append(k)
+                v2[k] = raw[k]
+        extra = sorted(k for k in raw if k not in self.V2_MENU_KEYS)
+        if extra:
+            self.warns.append(f"v2_menu.json 含未识别字段 {extra} → 忽略（只认 {'/'.join(self.V2_MENU_KEYS)}）")
+        self.nar["v2"] = v2
+        picks = raw.get("menu_picks")
+        return {"path": mp, "applied": applied, "keys": [k for k in self.V2_MENU_KEYS if k in raw], "n_picks": len(picks) if isinstance(picks, list) else 0}
 
     # ── 素材 ──
     def _align_images(self):
@@ -3085,6 +3119,10 @@ class Compiler:
             f"- WebGL 画布同帧峰值 {self.canvas_peak}/{SPEC['maxCanvas']} · 句级音效 {len(plan['sfx'])} 个（冷却 {SPEC['sfx']['cooldown']}f）· 冲击帧 {len(plan['impacts'])}",
             f"- P1 素材：L1 上屏 {plan['assets']['l1']}/{plan['assets']['clips']}（{plan['assets']['ratio']:.0%}）· 挂件 {sum(1 for s in plan['stations'] if s['d'].get('exhibit'))} 站"
             f" · 仅进 L0 墙 {plan['assets'].get('wall_only') or '无'} · 未上屏 {[n for n in plan['assets']['unused'] if n not in (plan['assets'].get('wall_only') or [])] or '无'}",
+            *([] if not self.v2_menu else [
+                f"- 点菜文件：v2_menu.json 无效，已忽略（沿用 narrative.json 的 v2）" if self.v2_menu.get("bad") else
+                f"- 点菜文件：**已加载工程目录 v2_menu.json**（字段 {'/'.join(self.v2_menu['keys']) or '无'} 覆盖 narrative.json 的 v2；"
+                f"实际改变 {'/'.join(self.v2_menu['applied']) or '无'} · menu_picks {self.v2_menu['n_picks']} 项）"]),
             f"- 门禁：**{len(self.errors)} ERROR · {len(self.warns)} WARN**",
             f"- P4 节奏（全片时长）：{getattr(self, 'p4', {}).get('rhythm')} · 可轮换原语内：{getattr(self, 'p4', {}).get('rhythm_flex')}",
             f"- P4 过场：{getattr(self, 'p4', {}).get('trans')} · 子镜头景别计数：{getattr(self, 'p4', {}).get('shots')}",
@@ -3126,6 +3164,8 @@ def main():
     a = ap.parse_args()
     c = Compiler(a.episode, a.aspect, a.world, stage=not a.no_stage, presenter=not a.no_presenter, plugins=not a.no_plugins)
     plan, pre = c.compile()
+    if c.v2_menu and not c.v2_menu.get("bad"):
+        print(f"[v2_compile] 已加载工程目录 v2_menu.json → 覆盖 v2 字段 {'/'.join(c.v2_menu['keys'])}（menu_picks {c.v2_menu['n_picks']} 项）")
     out = Path(a.out) if a.out else c.ep / "v2_plan.json"
     if not out.is_absolute():
         out = ROOT / out

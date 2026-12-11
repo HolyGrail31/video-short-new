@@ -210,7 +210,9 @@ pre{margin:0;max-height:170px;overflow:auto;background:rgba(0,0,0,.25);border:1p
   <div class="side">
     <div class="grp" id="modes"><b>模式</b></div>
     <div class="hint" id="modeHint"></div>
-    <button class="btn" id="copy">复制 menu_picks 片段</button>
+    <button class="btn" id="dl">下载 v2_menu.json</button>
+    <div class="hint">放进 work/&lt;期号&gt;/ 根目录，v2_compile.py 自动读取（优先于 narrative.json 的 v2）</div>
+    <button class="btn ghost" id="copy">复制 menu_picks 片段</button>
     <button class="btn ghost" id="copyAll">复制完整 "v2" 对象（含世界 / 画幅）</button>
     <div id="msg"></div>
   </div>
@@ -221,6 +223,7 @@ const TZ = { narrative: ['A', '叙事主菜', '高频主力（目标 ~60% 时长
 const MODES = { prefer: '钉段优先，未钉段的点菜加分，其余自动（推荐）', only: '只上点了的 B / C 类大招与插件；A 类内置主菜常驻', auto: '全自动：menu_picks 只记录不生效' };
 const st = { world: 'crimson', aspect: '16:9', mode: 'prefer', sel: {} };
 try { Object.assign(st, JSON.parse(localStorage.getItem('v2menu') || '{}')); } catch (e) {}
+const nextAt = () => 1 + Math.max(0, ...Object.values(st.sel).map((v) => v.at || 0));
 const save = () => { try { localStorage.setItem('v2menu', JSON.stringify(st)); } catch (e) {} };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const applyWorld = () => {
@@ -282,7 +285,7 @@ const render = () => {
   document.getElementById('main').innerHTML = ['narrative', 'spatial', 'hero_fx'].map((t) => { const z = TZ[t]; const its = D.items.filter((i) => i.tier === t); return '<section><div class="tier"><span class="badge">' + z[0] + ' 类</span><h2>' + z[1] + ' <small style="font:13px var(--mono);color:var(--dim)">' + t + '</small></h2><p>' + esc(z[2]) + '</p></div><div class="grid">' + its.map(card).join('') + '</div></section>'; }).join('');
   out();
 };
-const picks = () => Object.entries(st.sel).map(([id, v]) => { const o = { plugin: id }; const segs = (v.seg || '').split(/[,，\s]+/).filter(Boolean); if (segs.length === 1) o.seg = segs[0]; else if (segs.length) o.seg = segs; if (v.opts && Object.keys(v.opts).length) o.opts = v.opts; return o; });
+const picks = () => Object.entries(st.sel).map((e, i) => [e, i]).sort((a, b) => (a[0][1].at ?? 1e9 + a[1]) - (b[0][1].at ?? 1e9 + b[1])).map(([e]) => e).map(([id, v]) => { const o = { plugin: id }; const segs = (v.seg || '').split(/[,，\s]+/).filter(Boolean); if (segs.length === 1) o.seg = segs[0]; else if (segs.length) o.seg = segs; if (v.opts && Object.keys(v.opts).length) o.opts = v.opts; return o; });
 const out = () => {
   const p = picks();
   const frag = '"menu_mode": "' + st.mode + '",\n"menu_picks": ' + JSON.stringify(p, null, 2);
@@ -295,7 +298,7 @@ const out = () => {
   if (hero > (D.tiers.hero_fx.maxPer || 2)) w.push('C 类王炸单期最多 ' + D.tiers.hero_fx.maxPer + ' 次，多点的会被降为备选');
   const sp = p.filter((o) => (D.items.find((i) => i.id === o.plugin) || {}).tier === 'spatial').reduce((n, o) => n + Math.max(1, [].concat(o.seg || []).length), 0);
   if (sp > (D.tiers.spatial.maxPer || 4)) w.push('B 类空间穿梭单期最多 ' + D.tiers.spatial.maxPer + ' 次');
-  document.getElementById('sum').innerHTML = '已点 ' + p.length + ' 道：A ' + by.narrative + ' · B ' + by.spatial + ' · C ' + by.hero_fx + ' —— 粘贴进 work/&lt;期号&gt;/narrative.json 的 "v2": { … } 里' + (w.length ? '<div class="warn">⚠ ' + w.map(esc).join('<br>⚠ ') + '</div>' : '');
+  document.getElementById('sum').innerHTML = '已点 ' + p.length + ' 道：A ' + by.narrative + ' · B ' + by.spatial + ' · C ' + by.hero_fx + ' —— 下载 v2_menu.json 放进 work/&lt;期号&gt;/（或粘贴进 narrative.json 的 "v2": { … }）' + (w.length ? '<div class="warn">⚠ ' + w.map(esc).join('<br>⚠ ') + '</div>' : '');
 };
 const copy = (txt) => {
   const msg = document.getElementById('msg');
@@ -309,15 +312,27 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('change', (e) => {
   const t = e.target;
-  if (t.dataset.pick) { if (t.checked) st.sel[t.dataset.pick] = st.sel[t.dataset.pick] || { seg: '', opts: {} }; else delete st.sel[t.dataset.pick]; save(); render(); return; }
+  if (t.dataset.pick) { if (t.checked) st.sel[t.dataset.pick] = st.sel[t.dataset.pick] || { seg: '', opts: {}, at: nextAt() }; else delete st.sel[t.dataset.pick]; save(); render(); return; }
   if (t.dataset.opt && st.sel[t.dataset.id]) { st.sel[t.dataset.id].opts = st.sel[t.dataset.id].opts || {}; st.sel[t.dataset.id].opts[t.dataset.opt] = t.type === 'checkbox' ? t.checked : t.value; save(); out(); }
 });
 document.addEventListener('input', (e) => {
   const t = e.target;
-  if (t.dataset.seg) { st.sel[t.dataset.seg] = st.sel[t.dataset.seg] || { seg: '', opts: {} }; st.sel[t.dataset.seg].seg = t.value; const cb = document.querySelector('[data-pick="' + t.dataset.seg + '"]'); if (cb && !cb.checked) { cb.checked = true; cb.closest('.card').classList.add('sel'); } save(); out(); }
+  if (t.dataset.seg) { st.sel[t.dataset.seg] = st.sel[t.dataset.seg] || { seg: '', opts: {}, at: nextAt() }; st.sel[t.dataset.seg].seg = t.value; const cb = document.querySelector('[data-pick="' + t.dataset.seg + '"]'); if (cb && !cb.checked) { cb.checked = true; cb.closest('.card').classList.add('sel'); } save(); out(); }
 });
+const menuObj = () => ({ aspect: st.aspect, world: st.world, menu_mode: st.mode, menu_picks: picks() });
+const download = () => {
+  const msg = document.getElementById('msg');
+  const blob = new Blob([JSON.stringify(menuObj(), null, 2) + '\n'], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'v2_menu.json'; a.style.display = 'none';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  msg.className = 'ok'; msg.textContent = '已下载 v2_menu.json（' + picks().length + ' 道）→ 放进 work/<期号>/ 根目录'; setTimeout(() => (msg.textContent = ''), 3200);
+};
+document.getElementById('dl').onclick = download;
 document.getElementById('copy').onclick = () => copy(document.getElementById('out').textContent);
-document.getElementById('copyAll').onclick = () => copy('"v2": ' + JSON.stringify({ aspect: st.aspect, world: st.world, menu_mode: st.mode, menu_picks: picks() }, null, 2));
+document.getElementById('copyAll').onclick = () => copy('"v2": ' + JSON.stringify(menuObj(), null, 2));
 render();
 </script>
 </body>

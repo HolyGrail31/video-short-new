@@ -1,6 +1,7 @@
 // card_eruption —— 天女散花 3D 翻转（C 类 hero_fx，复刻猫学长经典 4 拍运镜）
 // 1. 暗场轮廓光锚点（静）→ 2. Z 轴迎面炸出 + 近景擦镜（爆）→ 3. 半空 3D 翻面收敛/展阵 → 4. 镜面倒影地板缓慢推镜（动中有静）
 import React from 'react';
+import type * as THREE from 'three';
 import { Easing } from 'remotion';
 import { definePlugin, PluginProps } from '../types';
 import { GLApi, GLStage } from '../_core/GLStage';
