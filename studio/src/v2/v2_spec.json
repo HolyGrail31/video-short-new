@@ -10,7 +10,7 @@
       "grid": [3, 2], "gap": [200, 160], "pageGap": 260,
       "minFont": 24,
       "type": { "hero": 132, "h1": 92, "h2": 60, "num": 96, "body": 40, "label": 28 },
-      "sub": { "transform_y": -0.78, "size": 7.0, "wrap": false }
+      "sub": { "transform_y": -0.78, "size": 7.0, "wrap": false, "maxChars": 0, "maxLineWidth": 0.82 }
     },
     "9:16": {
       "w": 1080, "h": 1920,
@@ -19,7 +19,7 @@
       "grid": [1, 6], "gap": [160, 180], "pageGap": 220,
       "minFont": 28,
       "type": { "hero": 120, "h1": 88, "h2": 60, "num": 100, "body": 46, "label": 34 },
-      "sub": { "transform_y": -0.48, "size": 9.0, "wrap": true }
+      "sub": { "transform_y": -0.48, "size": 9.0, "wrap": true, "maxChars": 13, "maxLineWidth": 0.72 }
     },
     "3:4": {
       "w": 1080, "h": 1440,
@@ -28,12 +28,13 @@
       "grid": [2, 3], "gap": [160, 160], "pageGap": 220,
       "minFont": 28,
       "type": { "hero": 116, "h1": 84, "h2": 56, "num": 92, "body": 44, "label": 34 },
-      "sub": { "transform_y": -0.62, "size": 8.5, "wrap": true }
+      "sub": { "transform_y": -0.62, "size": 8.5, "wrap": true, "maxChars": 15, "maxLineWidth": 0.8 }
     }
   },
   "camera": { "lead": 14, "move": 18, "pageMove": 32, "dip": 0.06, "pageDip": 0.14, "driftPx": 14, "driftZoom": 0.012, "arc": 0.05, "maxLowFontFrames": 10 },
   "page": { "min": 4 },
   "mount": { "pre": 40, "post": 30 },
+  "brand": { "_doc": "P5.1 片头片尾按画幅匹配：文件名带 _16x9 / _9x16 / _3x4（或 16-9 / 9-16 / 3-4）优先；画幅不符 mismatch = crop（居中裁切铺满 + WARN）/ skip（告警跳过）；片头片尾音轨按 targetLufs 归一（±maxGainDb）", "mismatch": "crop", "targetLufs": -20, "maxGainDb": 12 },
   "maxCanvas": 6,
   "evidence": { "sheetPad": 14, "enter": 14, "enterBy": { "drop": 14, "flip": 28, "oblique": 32 }, "fullViewMin": 20, "pushZoom": 2.2, "pushK": 0.3, "pushIn": 16, "releaseBefore": 28, "releaseDur": 20 },
   "burst": { "boomDelay": 4, "minScatter": 36, "gatherDur": 18 },
@@ -44,19 +45,19 @@
   "exhibit": { "_doc": "P1 素材预算：纯文字站点挂一张口播点名的证物（横屏右 50% / 竖屏上 36%），整图 contain 零裁切", "land": 0.5, "port": 0.36, "gap": 44, "minLcs": 4, "minSnip": 6, "cooldown": 4, "tilt": [-24, -6, -2.5], "enter": 26, "bump": 0.022 },
   "mood": { "_doc": "P1：文件名含 实景/实拍 且不含信息图关键词、铺满放大 ≤ maxUpscale 才全屏出血；否则图框 = 原图比例", "bleedMargin": 150, "maxUpscale": 2.0, "softUpscale": 1.6, "push": 0.04 },
   "backdrop": { "_doc": "P1 L0 视差素材墙：深色 亮度 12~16% + 4~6px 模糊；浅色 6~10% 水印", "parallax": 0.82, "tile": [560, 360], "gap": [52, 52], "minPool": 4, "dark": { "brightness": 0.14, "blur": 5, "saturate": 0.8 }, "light": { "opacity": 0.07, "blur": 4, "grayscale": 0.5 } },
-  "frameGate": { "_doc": "P0 画面饱满度 / 动态密度门禁（pipeline/v2_frame_gate.py）；阈值按 1207 / 1208 / 猫学长三方实测标定", "sampleSec": 0.5, "coverMin": 0.35, "coverGrid": 80, "fillMin": 0.40, "fillMaxShare": 0.05, "textOnlyMaxShare": 0.20, "waitMaxShare": 0.10, "objMinW": 0.35, "beatMaxGapSec": 2.0, "beatMinPx": 6, "beatMinZoom": 0.008, "stillMaxSec": 2.5, "stillDiff": 3.0, "edgeMin": 0.10, "assetMin": 0.95, "scaleWinSec": 12, "scaleFlatMax": 0.6, "cutMin": 4, "shotStepSec": 2.0, "shotDiffMin": 35 },
+  "frameGate": { "_doc": "P0 画面饱满度 / 动态密度门禁（pipeline/v2_frame_gate.py）；阈值按 1207 / 1208 / 猫学长三方实测标定", "sampleSec": 0.5, "coverMin": 0.35, "coverGrid": 80, "fillMin": 0.40, "fillMaxShare": 0.05, "textOnlyMaxShare": 0.20, "waitMaxShare": 0.10, "objMinW": 0.35, "beatMaxGapSec": 2.0, "beatMinPx": 6, "beatMinZoom": 0.008, "stillMaxSec": 2.5, "stillDiff": 3.0, "edgeMin": 0.10, "assetMin": 0.95, "scaleWinSec": 12, "scaleFlatMax": 0.6, "cutMin": 4, "shotStepSec": 2.0, "shotDiffMin": 35, "assetEffSec": 1.5, "noImgWarnSec": 20, "mixLufs": [-23, -13], "mixTp": -1.0, "voiceGainDb": 1.5, "bgmResidLufs": -45 },
   "monotony": { "maxRun": 2, "maxShare": 0.35, "minDistinct": 5, "minDistinctAfterSec": 60 },
-  "shot": { "_doc": "P4 景别导演层：子镜头按节拍网格 paceSec 切（吸附 ±snapSec 内的焦点 cue / 句首），大景 W / 中景 M（= P1 取景）/ 特写 C；相邻子镜头倍率比 ≥ jump；大景只豁免 label 层字号；9:16 相机永不推近，特写 = 内容盒内裁切放大（keys.iz / ix / iy），交互区安全", "wide": [0.72, 0.85], "close": [1.6, 2.2], "closePref": 2.1, "closeCrop": 1.85, "closeFill": 0.6, "closeFit": 0.92, "jump": 1.35, "minSec": 1.2, "paceSec": 2.0, "snapSec": 0.35, "shortSec": 6.0, "shortMax": 3, "tail": 12, "push": 12, "pull": 14, "coverW": 0.355, "zoneMargin": 8, "slamHold": 40, "slamFly": 14, "slamBox": { "land": 0.42, "port": 0.84 } },
+  "shot": { "_doc": "P4 景别导演层：子镜头按节拍网格 paceSec 切（吸附 ±snapSec 内的焦点 cue / 句首），大景 W / 中景 M（= P1 取景）/ 特写 C；相邻子镜头倍率比 ≥ jump；大景只豁免 label 层字号；9:16 相机永不推近，特写 = 内容盒内裁切放大（keys.iz / ix / iy），交互区安全", "wide": [0.72, 0.85], "close": [1.6, 2.2], "closePref": 2.1, "closeCrop": 1.85, "closeFill": 0.6, "closeFit": 0.92, "jump": 1.35, "soloImgMin": 46, "minSec": 1.2, "paceSec": 2.0, "snapSec": 0.35, "shortSec": 6.0, "shortMax": 3, "tail": 12, "push": 12, "pull": 14, "coverW": 0.355, "zoneMargin": 8, "slamHold": 40, "slamFly": 14, "slamBox": { "land": 0.42, "port": 0.84 } },
   "trans": { "_doc": "P4 过场池：相邻不重样、全片 ≥ frameGate.cutMin 种；page 只用于翻页", "pool": ["whip", "zoom", "flash", "vwhip"], "dur": { "whip": 18, "page": 32, "zoom": 20, "flash": 8, "vwhip": 16 }, "flashLead": 6, "flashPush": 0.08, "zoomPeak": 2.6, "zoomRel": 1.3, "zoomLand": 0.62, "zoomDrift": 0.12, "vAmp": 0.6 },
-  "rhythm": { "_doc": "P4 节奏语法：solo 单点满屏快切 / reveal 全在场逐条点亮 / reverse 倒叙暴击（只提前砸定性印章或无数字主结论，数值仍按字幕 cue 揭晓）；同节奏最多连续 maxRun 站；mood / chapter 记 solo、evidence / burst / flow / bars 记 reveal（固定），notes / checklist / verdict / contrast 可轮换，soloMin / reverseMin 是可轮换原语时长内的目标占比", "maxRun": 2, "soloMin": 0.35, "reverseMin": 0.2, "soloFont": 1.7 },
+  "rhythm": { "_doc": "P4 节奏语法：solo 单点满屏快切 / reveal 全在场逐条点亮 / reverse 倒叙暴击（只提前砸定性印章或无数字主结论，数值仍按字幕 cue 揭晓）；同节奏最多连续 maxRun 站；mood / chapter 记 solo、evidence / burst / flow / bars 记 reveal（固定），notes / checklist / verdict / contrast 可轮换，soloMin / reverseMin 是可轮换原语时长内的目标占比", "maxRun": 2, "soloMin": 0.25, "soloMax": 0.35, "soloBw": 0.56, "reverseMin": 0.2, "soloFont": 1.7 },
   "audio": { "_doc": "P5-A 声学引擎（pipeline/v2_audio.py）：音效入库 -18 LUFS / -3 dBTP；BGM 床 -16 LUFS / -1.5 dBTP，包络 dB 相对床：lift -12 ≈ -28 LUFS（开场 openSec 与停顿）· speech -17 ≈ -33 LUFS · impact -23 ≈ -39 LUFS（配音实测约 -20 LUFS，差 8~19 LU）；乐曲自身强弱段按 3s 短时响度 ±compMax dB 补偿，保证最终绝对电平",
     "sfx": { "lufs": -18, "tp": -3, "noRepeatSec": 4.0, "maxLanes": 3 },
     "bgm": { "norm": -16, "tp": -1.5, "eq": [1000, 3000, -5], "xfade": 2.0, "lift": -12, "speech": -17, "impact": -23, "openSec": 5.0, "pauseSec": 0.35, "pauseDb": -45, "pre": 0.3, "post": 0.8, "recover": 0.5, "fadeIn": 0.8, "fadeOut": 1.5, "compMax": 3.0 } },
   "presenter": { "_doc": "P5-B 真人出镜三态胶囊（仅 work/<期号>/myvideo.mp4 存在时激活）：rect = [x, y, w, h, 圆角]；hero 首尾 / C 级（不上 evidence/burst）、split B 级（遮标题或焦点 > splitCoverMax 降 bubble）、bubble S/A 级（碰证物 / 焦点 / solo 主体时 lead 帧前淡出闪避到 bubbleAlt 或隐藏）；9:16 全部 rect 右缘 ≤ 880（交互区 x≥940）",
-    "morph": 18, "fade": 9, "minSeg": 36, "lead": 12, "tail": 6, "heroOpenF": 90, "heroMidMax": 2, "heroMidCooldownSec": 20, "splitCoverMax": 0.15, "dodgeMargin": 10, "sampleStep": 3, "lipsyncSampleSec": 10, "lipsyncMaxLag": 1, "mouthBox": [[0.40, 0.50], [0.45, 0.54]],
+    "morph": 18, "fade": 9, "minSeg": 75, "lead": 12, "tail": 6, "heroOpenF": 90, "heroMidMax": 2, "heroMidCooldownSec": 20, "splitCoverMax": 0.15, "dodgeMargin": 10, "sampleStep": 3, "lipsyncSampleSec": 10, "lipsyncMaxLag": 1, "mouthBox": [[0.40, 0.50], [0.45, 0.54]],
     "aspects": {
-      "16:9": { "hero": [220, 120, 1480, 760, 32], "split": [56, 360, 420, 420, 210], "bubble": [1656, 648, 220, 220, 110], "bubbleAlt": [70, 636, 220, 220, 110], "subBand": [920, 1000] },
-      "9:16": { "hero": [60, 220, 820, 1040, 32], "split": [40, 760, 340, 340, 170], "bubble": [40, 1110, 200, 200, 100], "bubbleAlt": null, "subBand": [1340, 1500] },
-      "3:4": { "hero": [80, 190, 920, 860, 32], "split": [50, 460, 340, 340, 170], "bubble": [830, 860, 200, 200, 100], "bubbleAlt": [50, 860, 200, 200, 100], "subBand": [1100, 1235] }
+      "16:9": { "hero": [220, 120, 1480, 760, 32], "split": [56, 360, 420, 420, 210], "splitAlt": [1444, 300, 420, 420, 210], "bubble": [1656, 648, 220, 220, 110], "bubbleAlt": [70, 636, 220, 220, 110], "subBand": [920, 1000] },
+      "9:16": { "hero": [60, 220, 820, 1040, 32], "split": [40, 760, 340, 340, 170], "splitAlt": [700, 200, 300, 300, 150], "bubble": [40, 1110, 200, 200, 100], "bubbleAlt": [840, 320, 180, 180, 90], "subBand": [1340, 1500] },
+      "3:4": { "hero": [80, 190, 920, 860, 32], "split": [50, 460, 340, 340, 170], "splitAlt": [690, 600, 340, 340, 170], "bubble": [830, 860, 200, 200, 100], "bubbleAlt": [860, 24, 180, 180, 90], "subBand": [1100, 1235] }
     } }
 }

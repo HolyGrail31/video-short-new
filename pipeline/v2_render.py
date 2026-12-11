@@ -158,7 +158,8 @@ def main():
     else:
         print(f"[v2_render] 复用 bundle {bundle.name}（指纹 {bhash}）")
     phash = hashlib.md5(raw).hexdigest()[:12]
-    manifest = {"plan": plan_path.name, "aspect": plan["aspect"], "total": total, "chunks": []}
+    # P5.1：manifest 只写相对 v2_render/ 的文件名（复制期号目录后不再指回原目录的分块），episode 以当前运行目录为准
+    manifest = {"plan": plan_path.name, "episode": plan_path.parent.name, "aspect": plan["aspect"], "total": total, "chunks": []}
     probs = []
     for i, (x, y) in enumerate(chunks):
         out = out_dir / f"chunk_{i + 1:02d}_{x:05d}-{y:05d}.mp4"
@@ -177,10 +178,10 @@ def main():
         if wh_of(out) != (A["w"], A["h"]):  # P4：分块分辨率闭合（导出 720p 会让有效字号 ×0.67）
             raise SystemExit(f"[v2_render] ERROR 块 {x}-{y} 分辨率 {wh_of(out)} ≠ 合成 {A['w']}×{A['h']}")
         probs += blackout_check(out, x, plan)
-        manifest["chunks"].append({"a": x, "b": y, "frames": want, "path": str(out)})
+        manifest["chunks"].append({"a": x, "b": y, "frames": want, "path": out.name})
     assert sum(c["frames"] for c in manifest["chunks"]) == total
     for old in out_dir.glob("chunk_*.mp4"):
-        if str(old) not in {c["path"] for c in manifest["chunks"]}:
+        if old.name not in {c["path"] for c in manifest["chunks"]}:
             old.unlink()
             old.with_suffix(".json").unlink(missing_ok=True)
     (out_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")

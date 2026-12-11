@@ -219,18 +219,225 @@ def plan_gates(plan, ep_dir, gate, detail):
         gate.add("G-ASSET", f"找不到素材目录 {clips}", "n/a", f"≥{G['assetMin']:.0%}", False)
         detail["asset_unused"] = "clips/ 不存在"
         return
+    from v2_compile import img_hash
     names = sorted(p.name for p in clips.iterdir() if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp")) if clips.is_dir() else []
     for nme in names:
-        m[hashlib.md5(str((clips / nme).resolve()).encode("utf-8")).hexdigest()[:8]] = nme
-    used = set()
-    for s in st:
-        d = s["d"]
-        for im in (d.get("imgs") or []) + [x for x in (d.get("img"), d.get("exhibit")) if x]:
-            if Path(im["src"]).stem in m:
-                used.add(m[Path(im["src"]).stem])
-    ratio = len(used) / max(1, len(names))
-    gate.add("G-ASSET", f"素材 L1 上屏 {len(used)}/{len(names)}", f"{ratio:.0%}", f"≥{G['assetMin']:.0%}", ratio >= G["assetMin"])
+        m[img_hash(clips / nme)] = nme  # P5.1：按内容哈希（与 Compiler.image 暂存名同式；复制期号目录不再 0/29）
+        m.setdefault(hashlib.md5(str((clips / nme).resolve()).encode("utf-8")).hexdigest()[:8], nme)  # 兼容 P5 及以前按绝对路径暂存的旧计划
+    expo, spans = asset_exposure(st)
+    eff_f = G["assetEffSec"] * FPS
+    used = {m[k] for k in expo if k in m}
+    eff = {m[k] for k, v in expo.items() if k in m and v >= eff_f}
+    flash = sorted(used - eff)
+    ratio = len(eff) / max(1, len(names))
+    gate.add("G-ASSET", f"素材有效上屏（主展示 ≥{G['assetEffSec']}s，burst 飞散不计）{len(eff)}/{len(names)} · 仅闪过 {len(flash)}", f"{ratio:.0%}", f"≥{G['assetMin']:.0%}", ratio >= G["assetMin"])
     detail["asset_unused"] = [x for x in names if x not in used]
+    if flash:
+        detail["asset_flash_only"] = flash
+    # 连续无图：没有任何图片主展示的最长时段（P5.1：1122 st_15–19 连续 33s 无图被 G-OBJECT 掩盖）
+    cov = bytearray(total)
+    for a_, b_ in spans:
+        for f in range(max(0, a_), min(total, b_)):
+            cov[f] = 1
+    gap, best, cur0 = 0, (0, 0), None
+    for f in range(total + 1):
+        if f < total and not cov[f]:
+            cur0 = f if cur0 is None else cur0
+        elif cur0 is not None:
+            if f - cur0 > gap:
+                gap, best = f - cur0, (cur0, f)
+            cur0 = None
+    gate.add("G-NOIMG", f"最长连续无图 {best[0] / FPS:.1f}–{best[1] / FPS:.1f}s", f"{gap / FPS:.1f}s", f"≤{G['noImgWarnSec']}s", gap <= G["noImgWarnSec"] * FPS, warn_only=True)
+    # G-CROP（P5.1）：特写不许把正文 / 印章 / 砸屏截成半截
+    from v2_compile import crop_violations
+    cb = crop_violations(plan)
+    gate.add("G-CROP", "特写裁切（正文条目 / 印章 / 砸屏 / 副标题 / 便签被画框截断）", f"{len(cb)}", "0", not cb)
+    if cb:
+        detail["crop"] = cb[:6]
+    # G-LIPSYNC（P5.1 复核）：出镜代理帧数 = 时间轴总帧数
+    if plan.get("presenter"):
+        prox = next((q for q in (ep_dir / "_v2_presenter.mp4", ROOT / "work" / plan.get("episode", "") / "_v2_presenter.mp4") if q.is_file()), None)
+        n_ = vframes(prox) if prox else -1
+        gate.add("G-LIPSYNC", f"出镜代理帧数 {n_} vs 时间轴 {total}", f"{n_ - total:+d}f", "0", n_ == total)
+
+
+def vframes(p):
+    r = subprocess.run([FFPROBE, "-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", str(p)], capture_output=True, text=True)
+    try:
+        return int(r.stdout.strip().split(",")[0])
+    except ValueError:
+        return -1
+
+
+def asset_exposure(st):
+    """每张图的有效清晰露出帧数（按暂存名哈希）+ 图片主展示区间：证物从落定起 / mood 整站 / 挂件全貌起 / solo 图片子画面 / burst 只算聚拢后的核心图"""
+    E, X = SPEC["evidence"], SPEC["exhibit"]
+    expo, spans = {}, []
+
+    def add(src, a, b):
+        if b > a:
+            k = Path(src).stem
+            expo[k] = expo.get(k, 0) + (b - a)
+            spans.append((a, b))
+    for s in st:
+        d, prim = s["d"], s["prim"]
+        t1, f1 = (s["t1"] if s["f0"] else 0), s["f1"]
+        solo = s.get("rhythm") == "solo" and d.get("solo")
+        if prim == "evidence":
+            for i, im in enumerate(d.get("imgs") or []):
+                add(im["src"], t1 - 10 + i * 6 + E["enterBy"][d.get("variant", "drop")], f1)
+        elif prim == "mood" and d.get("img"):
+            add(d["img"]["src"], t1, f1)
+        elif prim == "burst" and d.get("imgs"):
+            add(d["imgs"][d.get("core", 0)]["src"], d.get("gather", f1), f1)
+        if solo:
+            seq = d["solo"]
+            for j, sh in enumerate(seq):
+                if sh.get("img"):
+                    pic = sh["img"] if isinstance(sh["img"], dict) else d.get("exhibit")
+                    if pic:
+                        add(pic["src"], sh["f"], seq[j + 1]["f"] if j + 1 < len(seq) else f1)
+        elif d.get("exhibit"):
+            add(d["exhibit"]["src"], d["exhibit"]["f"] + X["enter"], f1)
+    return expo, spans
+
+
+# ───────────── P5.1 剪映草稿 / 成片 音频与字幕 ─────────────
+def find_draft(plan, ep_dir, draft):
+    if draft:
+        q = Path(draft)
+        return q if (q / "draft_content.json").is_file() else None
+    try:
+        cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
+        for root in (cfg.get("capcut_custom_draft_dir"), cfg.get("capcut_draft_dir")):
+            q = Path(root or "") / (plan.get("episode") or ep_dir.name)
+            if root and (q / "draft_content.json").is_file():
+                return q
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def sub_gates(plan, dd, gate, detail):
+    """G-SUB：9:16 字幕右缘 ≤ 交互区左缘（右缘上界 = 画布中心 + transform_x 偏移 + 最大行宽 / 2；不自动换行时按字数估算）"""
+    A = SPEC["aspects"][plan["aspect"]]
+    Z = A.get("zone")
+    if not Z:
+        return
+    W = A["w"]
+    worst, src = None, "spec"
+    if dd:
+        c = json.loads((dd / "draft_content.json").read_text(encoding="utf-8"))
+        tm = {m["id"]: m for m in c["materials"].get("texts", [])}
+        src = "草稿"
+        for tr in c["tracks"]:
+            if tr.get("type") != "text":
+                continue
+            for sg in tr.get("segments") or []:
+                m = tm.get(sg.get("material_id")) or {}
+                tx = float(((sg.get("clip") or {}).get("transform") or {}).get("x", 0.0))
+                mlw = float(m.get("line_max_width", 0.82))
+                try:
+                    txt = json.loads(m.get("content", "{}")).get("text", "")
+                except Exception:  # noqa: BLE001
+                    txt = ""
+                right = W / 2 * (1 + tx) + mlw * W / 2  # 自动换行时行宽 ≤ line_max_width × 画布宽，居中
+                if worst is None or right > worst[0]:
+                    worst = (right, txt[:12])
+    else:
+        sc = A.get("sub") or {}
+        worst = (W / 2 + float(sc.get("maxLineWidth", 0.82)) * W / 2, "spec")
+    lim = Z["x"]
+    gate.add("G-SUB", f"9:16 字幕右缘上界（{src}，交互区 x≥{lim}）", f"{worst[0]:.0f}", f"≤{lim}", worst[0] <= lim)
+    detail["sub_right"] = f"{worst[0]:.0f}px · {worst[1]}"
+
+
+def _env(x, sr, hop):
+    m = x.mean(1)
+    n = len(m) // hop
+    return np.sqrt((m[: n * hop].reshape(n, hop) ** 2).mean(1) + 1e-12)
+
+
+def audio_gates(plan, ep_dir, dd, video, gate, detail):
+    """G-AUDIO：① 草稿 BGM 轨真实存在且非静音（未显式关闭时）+ 单声道配音已补偿；② 成片（--video）混音积分响度 / 停顿段 BGM 残差 / 人声相对源增益"""
+    global np
+    import numpy as np
+    from v2_audio import decode, lufs, read_wav
+    nar = {}
+    if (ep_dir / "narrative.json").is_file():
+        nar = json.loads((ep_dir / "narrative.json").read_text(encoding="utf-8"))
+    bgm_off = (nar.get("v2") or {}).get("bgm", True) is False
+    probs, info = [], {}
+    if dd:
+        c = json.loads((dd / "draft_content.json").read_text(encoding="utf-8"))
+        am = {a["id"]: a.get("path", "") for a in c["materials"].get("audios", [])}
+        tr = {t.get("name"): t for t in c["tracks"]}
+        bg = tr.get("BGM_Ambient_Audio")
+        segs = (bg or {}).get("segments") or []
+        if not bgm_off:
+            if not segs:
+                probs.append("草稿无 BGM 轨 / BGM 轨为空")
+            else:
+                bp = Path(am.get(segs[0].get("material_id"), ""))
+                if not bp.is_file():
+                    probs.append(f"BGM 素材丢失 {bp.name}")
+                else:
+                    L = lufs(decode(bp)) + 20 * np.log10(max(1e-6, float(segs[0].get("volume", 1.0))))
+                    info["bgm_lufs"] = round(float(L), 1)
+                    if L < G["bgmResidLufs"]:
+                        probs.append(f"BGM 轨近乎静音 {L:.1f} LUFS")
+        vo = ((tr.get("Voiceover_Audio") or {}).get("segments") or [{}])[0]
+        vp = Path(am.get(vo.get("material_id"), ""))
+        if vp.is_file():
+            import wave
+            with wave.open(str(vp), "rb") as wf_:
+                mono = wf_.getnchannels() == 1
+            info["voice"] = f"{'单' if mono else '双'}声道 · 音量 {vo.get('volume', 1.0)}"
+            if mono and float(vo.get("volume", 1.0)) < 1.3:
+                probs.append("单声道配音未补 +3 dB（剪映声像律 −3 dB）")
+        info["draft"] = dd.name
+    else:
+        info["draft"] = "未找到（只查成片）"
+    if video:
+        from v2_audio import SR
+        x, sr = decode(video), SR  # decode 统一重采样到 SR，只返回样本
+        voice, vsr = read_wav(ep_dir / "voiceover.wav")
+        L = lufs(x)
+        info["mix_lufs"] = round(L, 1)
+        lo, hi = G["mixLufs"]
+        if not (lo <= L <= hi):
+            probs.append(f"成片积分响度 {L:.1f} LUFS 不在 [{lo}, {hi}]")
+        hop = sr // 100
+        ev, ea = _env(x, sr, hop), _env(voice, vsr, vsr // 100)
+        a_, b_ = np.log(ev + 1e-6), np.log(ea + 1e-6)
+        n = min(len(b_), 6000)
+        best = max(range(0, min(1500, len(a_) - n)), key=lambda q: float(np.corrcoef(a_[q:q + n], b_[:n])[0, 1]) if len(a_) >= q + n else -1)
+        info["offset_s"] = best / 100
+        subs = json.loads((ep_dir / "timeline_grid.json").read_text(encoding="utf-8")).get("subtitles") or []
+        gaps = [(float(a["end"]), float(b["start"])) for a, b in zip(subs, subs[1:]) if float(b["start"]) - float(a["end"]) > 0.35]
+        sp = [(float(s_["start"]), float(s_["end"])) for s_ in subs]
+        def seg(arr, rate, a, b, off=0.0):
+            return arr[int((a + off) * rate): int((b + off) * rate)]
+        pz = np.concatenate([seg(x, sr, a + 0.08, b - 0.08, best / 100) for a, b in gaps if b - a > 0.3] or [np.zeros((1, 2))])
+        resid = 10 * np.log10((pz ** 2).mean() + 1e-12) + 3.0
+        info["pause_dbfs"] = round(resid, 1)
+        if not bgm_off and resid < G["bgmResidLufs"]:
+            probs.append(f"成片停顿段只有 {resid:.1f} dBFS（BGM 缺失 / 被静音）")
+        dv = []
+        for a, b in sp[:: max(1, len(sp) // 40)]:
+            u, v = seg(x, sr, a, b, best / 100), seg(voice, vsr, a, b)
+            if len(u) > sr // 4 and len(v) > vsr // 4:
+                dv.append(10 * np.log10((u ** 2).mean() + 1e-12) - 10 * np.log10((v ** 2).mean() + 1e-12))
+        if dv:
+            d_ = float(np.median(dv))
+            info["voice_delta_db"] = round(d_, 1)
+            if abs(d_) > G["voiceGainDb"]:
+                probs.append(f"成片人声比配音源 {d_:+.1f} dB（|Δ|>{G['voiceGainDb']}）")
+    if not dd and not video:
+        return
+    gate.add("G-AUDIO", f"草稿 BGM 轨 / 单声道补偿 / 成片响度 · 停顿残差 · 人声增益 {info}", f"{len(probs)}", "0", not probs)
+    if probs:
+        detail["audio"] = probs
 
 
 # ───────────── 像素层 ─────────────
@@ -350,6 +557,8 @@ def main():
     ap.add_argument("--l0-off", action="store_true", help="视频画面没有 L0 素材墙（旧版成片 / 门禁模式渲染）时打开 G-FILL-PX")
     ap.add_argument("--chroma", action="store_true", help="--stills 为 gate:true 绿底渲染时，按非绿像素算真实面积覆盖")
     ap.add_argument("--json", default=None)
+    ap.add_argument("--draft", default=None, help="剪映草稿目录（缺省按 config 草稿根 / 期号自动找）；G-AUDIO / G-SUB 查草稿")
+    ap.add_argument("--audio", action="store_true", help="--video 同时做成片音频门禁（G-AUDIO 响度 / BGM 残差 / 人声增益）")
     ap.add_argument("--strict", action="store_true")
     a = ap.parse_args()
     gate, detail = Gate(), {}
@@ -358,6 +567,11 @@ def main():
         pp = (ROOT / a.plan) if not Path(a.plan).is_absolute() else Path(a.plan)
         plan = json.loads(pp.read_text(encoding="utf-8"))
         plan_gates(plan, pp.parent, gate, detail)
+        ep_dir = pp.parent if (pp.parent / "timeline_grid.json").is_file() else ROOT / "work" / plan.get("episode", "")
+        dd = find_draft(plan, ep_dir, a.draft)
+        sub_gates(plan, dd, gate, detail)
+        vpath = ((ROOT / a.video) if not Path(a.video).is_absolute() else Path(a.video)) if (a.video and a.audio) else None
+        audio_gates(plan, ep_dir, dd, vpath, gate, detail)
     aspect = a.aspect or (plan or {}).get("aspect") or "16:9"
     A = SPEC["aspects"][aspect]
     if a.video:

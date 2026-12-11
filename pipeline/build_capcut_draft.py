@@ -522,6 +522,27 @@ def build_highlighted_subtitle_styles(
     return styles_list
 
 
+def balance_lines(text: str, max_chars: int) -> str:
+    """P5.1：超过 max_chars（按视觉宽度，ASCII 计半字）时按行数均分折行，优先断在标点 / 空格后——不让末行只剩 1~2 个字"""
+    if not text or max_chars <= 0:
+        return text
+    vw = lambda s: sum(0.55 if ord(c) < 0x2e80 else 1.0 for c in s)  # noqa: E731
+    total = vw(text)
+    if total <= max_chars:
+        return text
+    n = int(-(-total // max_chars))
+    target = total / n
+    out, cur = [], ""
+    for i, ch in enumerate(text):
+        cur += ch
+        rest = text[i + 1:]
+        if len(out) < n - 1 and rest and (vw(cur) >= target - 0.5 and (ch in "，,。、；;：: " or vw(cur) >= target + 0.5 or vw(cur) >= max_chars)):
+            out.append(cur.rstrip())
+            cur = ""
+    out.append(cur)
+    return "\n".join(x for x in out if x)
+
+
 def ensure_sfx_map() -> Dict[str, Path]:
     # P5：优先用新音效库（assets/sfx/sfx_map.json → v5_roles，旧根目录廉价音效已移入 _legacy_backup/）
     try:
@@ -563,13 +584,65 @@ def ensure_sfx_map() -> Dict[str, Path]:
     return out
 
 
-def scan_brand_and_bgm(episode_dir: Path, no_bgm: bool = False) -> Dict[str, Optional[Path]]:
+ASPECT_TAGS = {"16:9": ("16x9", "16-9", "16_9", "横屏"), "9:16": ("9x16", "9-16", "9_16", "竖屏"), "3:4": ("3x4", "3-4", "3_4")}
+
+
+def aspect_key(canvas: Optional[Tuple[int, int]]) -> Optional[str]:
+    if not canvas:
+        return None
+    r = canvas[0] / canvas[1]
+    return min(((k, abs(r - (int(k.split(':')[0]) / int(k.split(':')[1])))) for k in ASPECT_TAGS), key=lambda q: q[1])[0]
+
+
+def pick_by_aspect(cands: List[Path], canvas: Optional[Tuple[int, int]]) -> Optional[Path]:
+    """P5.1：片头片尾优先取文件名带当前画幅标记（_9x16 / _3x4 / _16x9）的；带别的画幅标记的排后"""
+    if not cands:
+        return None
+    ak = aspect_key(canvas)
+    if not ak:
+        return cands[0]
+    own = [p for p in cands if any(t in p.stem.lower() for t in ASPECT_TAGS[ak])]
+    neutral = [p for p in cands if not any(t in p.stem.lower() for ts in ASPECT_TAGS.values() for t in ts)]
+    return (own or neutral or cands)[0]
+
+
+def brand_fit(mat: Any, canvas: Tuple[int, int], path: Path, role: str, cfg: Dict[str, Any]) -> Tuple[bool, Optional[Any], float]:
+    """片头片尾画幅 / 响度适配 → (挂不挂, ClipSettings, 音量线性值)。画幅不符：crop = 居中裁切铺满（cover）+ WARN；skip = 红字告警跳过"""
+    import pyJianYingDraft as draft
+    W, H = canvas
+    vw, vh = int(getattr(mat, "width", 0) or 0), int(getattr(mat, "height", 0) or 0)
+    clip = None
+    if vw and vh and abs(vw / vh - W / H) > 0.02:
+        mode = str(cfg.get("mismatch", "crop"))
+        if mode == "skip":
+            print(f"\033[91m[build_capcut_draft] WARN: {role} {path.name} 是 {vw}×{vh}，与画布 {W}×{H} 画幅不符 → 跳过（brand.mismatch=skip；请补一版 _{aspect_key(canvas).replace(':', 'x')} 素材）\033[0m")
+            return False, None, 1.0
+        k = max(W / vw, H / vh) / min(W / vw, H / vh)
+        clip = draft.ClipSettings(scale_x=k, scale_y=k)
+        print(f"\033[93m[build_capcut_draft] WARN: {role} {path.name} 是 {vw}×{vh}，画布 {W}×{H} → 居中裁切铺满（×{k:.2f}，不留黑边；建议补一版 _{aspect_key(canvas).replace(':', 'x')} 素材）\033[0m")
+    vol = 1.0
+    try:
+        from v2_audio import decode, lufs
+        x = decode(path)
+        L = lufs(x)
+        if L > -70:
+            g = max(-float(cfg.get("maxGainDb", 12)), min(float(cfg.get("maxGainDb", 12)), float(cfg.get("targetLufs", -20)) - L))
+            vol = round(10 ** (g / 20), 4)
+            print(f"[build_capcut_draft] {role} 响度 {L:.1f} LUFS → 目标 {cfg.get('targetLufs', -20)} LUFS（{g:+.1f} dB）")
+    except Exception as e:  # noqa: BLE001
+        print(f"[build_capcut_draft] {role} 无音轨 / 测响度失败（{e}），音量保持 1.0")
+    return True, clip, vol
+
+
+def scan_brand_and_bgm(episode_dir: Path, no_bgm: bool = False, canvas: Optional[Tuple[int, int]] = None) -> Dict[str, Optional[Path]]:
     brand_dir = ROOT_DIR / "assets" / "brand"
     bgm_dir = ROOT_DIR / "assets" / "bgm"
     intro_file: Optional[Path] = None
     outro_file: Optional[Path] = None
     watermark_file: Optional[Path] = None
     bgm_file: Optional[Path] = None
+    intro_c: List[Path] = []
+    outro_c: List[Path] = []
 
     ep_name = episode_dir.name
     customs_kws = ("报关", "1039", "9610", "外贸", "集装箱", "海运", "航运", "船司", "出口", "货代")
@@ -591,13 +664,14 @@ def scan_brand_and_bgm(episode_dir: Path, no_bgm: bool = False) -> Dict[str, Opt
                         continue
                     if (not is_customs) and any(k in stem for k in ("报关", "外贸")):
                         continue
-                if intro_file is None and (stem.startswith("intro") or "片头" in stem):
-                    intro_file = p
-                elif outro_file is None and (stem.startswith("outro") or "片尾" in stem):
-                    outro_file = p
+                if stem.startswith("intro") or "片头" in stem:
+                    intro_c.append(p)
+                elif stem.startswith("outro") or "片尾" in stem:
+                    outro_c.append(p)
             if watermark_file is None and stem.startswith(("watermark", "logo", "badge")) and ext in {".png", ".webp", ".jpg"}:
                 watermark_file = p
 
+    intro_file, outro_file = pick_by_aspect(intro_c, canvas), pick_by_aspect(outro_c, canvas)  # P5.1：按画幅匹配
     # P5：三级选曲 + 一键开关（当期 *bgm* 音频，与 voiceover / myvideo 严格隔离 → assets/bgm/<频道>/ → assets/bgm/BGM.mp3）
     try:
         from v2_audio import select_bgm
@@ -746,7 +820,11 @@ def assemble_capcut_draft(
     sig = detect_local_capcut_signature(existing_dirs, exclude_draft_name=draft_name)
     draft_uuid = str(uuid.uuid4()).upper()
     sfx_map = ensure_sfx_map()
-    brand_bgm = scan_brand_and_bgm(episode_dir, no_bgm=no_bgm)
+    brand_bgm = scan_brand_and_bgm(episode_dir, no_bgm=no_bgm, canvas=canvas)
+    try:
+        brand_cfg = json.loads((ROOT_DIR / "studio" / "src" / "v2" / "v2_spec.json").read_text(encoding="utf-8")).get("brand") or {}
+    except Exception:  # noqa: BLE001
+        brand_cfg = {}
 
     role_sfx = {
         "opening": sfx_map["nd_glass_chime"],
@@ -785,19 +863,32 @@ def assemble_capcut_draft(
 
     if brand_bgm["intro"] is not None:
         v_intro_mat = draft.VideoMaterial(str(brand_bgm["intro"].resolve()))
-        intro_dur_us = max(100_000, int(v_intro_mat.duration))
-        script.add_segment(
-            draft.VideoSegment(v_intro_mat, draft.Timerange(0, intro_dur_us), source_timerange=draft.Timerange(0, intro_dur_us)),
-            video_track,
-        )
-        video_cursor_us += intro_dur_us
-        intro_offset_us = intro_dur_us
+        use_, clip_, vol_ = brand_fit(v_intro_mat, (width, height), brand_bgm["intro"], "片头", brand_cfg) if canvas else (True, None, 1.0)
+        if use_:
+            intro_dur_us = max(100_000, int(v_intro_mat.duration))
+            script.add_segment(
+                draft.VideoSegment(v_intro_mat, draft.Timerange(0, intro_dur_us), source_timerange=draft.Timerange(0, intro_dur_us), volume=vol_, clip_settings=clip_),
+                video_track,
+            )
+            video_cursor_us += intro_dur_us
+            intro_offset_us = intro_dur_us
+        else:
+            brand_bgm["intro"] = None
 
-    # 主配音轨
+    # 主配音轨（P5.1：单声道 WAV 在剪映按声像律左右各 −3 dB 播放——1122 成片人声比源低 3 dB 的根因 → 单声道补 +3 dB，原 WAV 只读不动）
     audio_file_dur = get_audio_duration(audio_path) or total_duration
     audio_dur_us = max(100_000, int(round(min(total_duration, audio_file_dur) * 1_000_000)))
+    voice_vol = 1.0
+    try:
+        import wave
+        with wave.open(str(audio_path), "rb") as wf_:
+            if wf_.getnchannels() == 1:
+                voice_vol = round(10 ** (3.0 / 20), 4)
+                print(f"[build_capcut_draft] 配音是单声道 → 草稿人声轨 +3 dB（音量 {voice_vol}），抵消剪映声像律 −3 dB")
+    except Exception:  # noqa: BLE001
+        pass
     script.add_segment(
-        draft.AudioSegment(str(audio_path.resolve()), draft.Timerange(intro_offset_us, audio_dur_us)),
+        draft.AudioSegment(str(audio_path.resolve()), draft.Timerange(intro_offset_us, audio_dur_us), volume=voice_vol),
         audio_track,
     )
 
@@ -882,16 +973,22 @@ def assemble_capcut_draft(
 
     if brand_bgm["outro"] is not None:
         v_outro_mat = draft.VideoMaterial(str(brand_bgm["outro"].resolve()))
-        outro_dur_us = max(100_000, int(v_outro_mat.duration))
-        script.add_segment(
-            draft.VideoSegment(
-                v_outro_mat,
-                draft.Timerange(video_cursor_us, outro_dur_us),
-                source_timerange=draft.Timerange(0, outro_dur_us),
-            ),
-            video_track,
-        )
-        video_cursor_us += outro_dur_us
+        use_, clip_, vol_ = brand_fit(v_outro_mat, (width, height), brand_bgm["outro"], "片尾", brand_cfg) if canvas else (True, None, 1.0)
+        if use_:
+            outro_dur_us = max(100_000, int(v_outro_mat.duration))
+            script.add_segment(
+                draft.VideoSegment(
+                    v_outro_mat,
+                    draft.Timerange(video_cursor_us, outro_dur_us),
+                    source_timerange=draft.Timerange(0, outro_dur_us),
+                    volume=vol_,
+                    clip_settings=clip_,
+                ),
+                video_track,
+            )
+            video_cursor_us += outro_dur_us
+        else:
+            brand_bgm["outro"] = None
 
     final_duration_us = max(int(script.duration), intro_offset_us + audio_dur_us, video_cursor_us)
 
@@ -915,6 +1012,9 @@ def assemble_capcut_draft(
                     draft.AudioSegment(str(Path(v2_bgm).resolve()), draft.Timerange(intro_offset_us, seg_us), source_timerange=draft.Timerange(0, seg_us), volume=1.0),
                     bgm_track,
                 )
+        elif not no_bgm:  # P5.1：没被显式关闭却没挂上 BGM —— 红字报警（旧版只打一行普通日志，1122 两版成片无 BGM 无人察觉）
+            print("\033[91m" + "=" * 72 + "\n[build_capcut_draft] ERROR: 本草稿没有 BGM 轨！选曲结果为空（检查 assets/bgm/ 是否存在曲目，或 narrative.v2.bgm）。\n"
+                  "  如确实不要 BGM，请显式 --no-bgm 或 narrative.v2.bgm=false\n" + "=" * 72 + "\033[0m")
     elif brand_bgm["bgm"] is not None:
         bgm_path = brand_bgm["bgm"]
         bgm_src_dur_sec = max(1.0, get_audio_duration(bgm_path) or 30.0)
@@ -944,9 +1044,11 @@ def assemble_capcut_draft(
     border_color = (1.0, 1.0, 1.0) if is_light_theme else (0.0, 0.0, 0.0)
     highlight_rgb = (0.784, 0.118, 0.118) if is_light_theme else (0.95, 0.72, 0.08)
 
+    sub_mlw = float((sub_cfg or {}).get("maxLineWidth", 0.82))
+    sub_mc = int((sub_cfg or {}).get("maxChars", 0) or 0)
     prev_end_us = intro_offset_us
     for sub in subtitles:
-        text_str = str(sub.get("text", "")).strip()
+        text_str = balance_lines(str(sub.get("text", "")).strip(), sub_mc)
         if not text_str:
             continue
         st_us = max(prev_end_us, intro_offset_us + int(round(float(sub["start"]) * 1_000_000)))
@@ -964,6 +1066,7 @@ def assemble_capcut_draft(
                     color=base_text_color,
                     align=1,
                     auto_wrapping=bool((sub_cfg or {}).get("wrap", False)),
+                    max_line_width=sub_mlw,  # P5.1：9:16 = 0.72 → 字幕右缘 ≤ 540 + 0.36×1080 ≈ 929 < 交互区 940
                 ),
                 clip_settings=draft.ClipSettings(transform_y=float((sub_cfg or {}).get("transform_y", -0.78))),
                 border=draft.TextBorder(color=border_color, width=44.0),
@@ -1074,7 +1177,12 @@ def run_full_pipeline(
         manifest = json.loads((episode_dir / "v2_render" / "manifest.json").read_text(encoding="utf-8"))
         spec = json.loads((studio_dir / "src" / "v2" / "v2_spec.json").read_text(encoding="utf-8"))
         asp = spec["aspects"][v2_plan["aspect"]]
-        clips = [{"resolved_video_path": c["path"], "duration": c["frames"] / 30.0, "role": ""} for c in manifest["chunks"]]
+        rdir = episode_dir / "v2_render"
+        # P5.1：manifest 分块按当前期号目录解析（旧 manifest 是绝对路径：复制期号目录后会指回原目录的分块 → 同名文件在本目录就用本目录的）
+        clips = [{"resolved_video_path": str(rdir / Path(c["path"]).name if (rdir / Path(c["path"]).name).is_file() else Path(c["path"])), "duration": c["frames"] / 30.0, "role": ""} for c in manifest["chunks"]]
+        foreign = [c["resolved_video_path"] for c in clips if Path(c["resolved_video_path"]).resolve().parent != rdir.resolve()]
+        if foreign:
+            raise SystemExit(f"[build_capcut_draft] ERROR: manifest 分块不在本期 v2_render/ 下（复制目录串数据）：{foreign[:2]}")
         audio_path = ensure_audio_wav(episode_dir, target_duration=float(grid_data["total_duration"]))
         # P5-A：BGM 三级选曲 → 人声避让 EQ + 呼吸压音包络，离线烘焙成 _v2_bgm_ducked.wav（原配音 WAV 只读，绝不切割）
         from v2_audio import render_bgm, select_bgm

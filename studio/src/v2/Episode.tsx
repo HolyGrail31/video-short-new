@@ -121,7 +121,8 @@ const TransFx: React.FC<{ s: StationData; k: number; f: number; th: World }> = (
     const d = f - (s.t0 + Math.floor((s.t1 - s.t0) / 2));
     const o = d < 0 ? (d === -1 ? 0.5 : 0) : 0.95 * Math.exp(-d / 1.6);
     if (o < 0.01) return null;
-    return <AbsoluteFill style={{ background: k % 2 ? th.accent : '#FFFFFF', opacity: o, pointerEvents: 'none' }} />;
+    // P5.1：浅底（sand / paper / porcelain）白闪不可见 → 改深色墨闪 / 主题强调色短闪
+    return <AbsoluteFill style={{ background: k % 2 ? th.accent : th.dark ? '#FFFFFF' : th.ink, opacity: th.dark ? o : o * 0.85, pointerEvents: 'none' }} />;
   }
   if (tr === 'zoom') {
     const core = Math.exp(-(((u - 0.5) / 0.1) ** 2));

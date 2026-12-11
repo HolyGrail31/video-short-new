@@ -452,7 +452,13 @@ def select_bgm(ep, nar=None, no_bgm=False):
     if (BGM_DIR / "BGM.mp3").is_file():
         return BGM_DIR / "BGM.mp3", f"默认 assets/bgm/BGM.mp3（{ch}/ 无曲）"
     root = _audio_in(BGM_DIR)
-    return (root[0], "assets/bgm/ 首曲") if root else (None, "assets/bgm/ 无可用曲目")
+    if root:
+        return root[0], "assets/bgm/ 首曲"
+    # P5.1：assets/bgm/ 缺失（1122 两版成片无 BGM 的根因——曲子在 assets/BGM.mp3，选曲静默返回 None）→ 兜底 assets/ 根目录 *bgm* 音频
+    loose = [p for p in _audio_in(ROOT / "assets") if "bgm" in p.name.lower()]
+    if loose:
+        return loose[0], f"兜底 assets/{loose[0].name}（assets/bgm/ 不存在，建议移入 assets/bgm/）"
+    return None, "assets/bgm/ 与 assets/ 均无可用曲目"
 
 
 def _pauses(voice, sr, subs, total, P):

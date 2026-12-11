@@ -15,7 +15,7 @@ type R5 = number[];
 type Layer = { r: R5; o: number; hero: number };
 const PS = SPEC.presenter;
 const smooth = (t: number) => t * t * (3 - 2 * t);
-const rectOf = (AP: Record<string, R5 | null>, s: PresenterSeg): R5 | null => (s.pos === 'hide' ? null : s.pos === 'b' ? AP.bubbleAlt : AP[s.mode]) || null;
+const rectOf = (AP: Record<string, R5 | null>, s: PresenterSeg): R5 | null => (s.pos === 'hide' ? null : s.pos === 'b' ? AP[`${s.mode}Alt`] : AP[s.mode]) || null; // P5.1：split / bubble 各有备选位
 
 /** 第 f 帧的胶囊图层（交叉淡变时最多 2 层），与 v2_compile.presenter_at 逐行同式 */
 export const presenterAt = (P: V2Presenter, f: number, aspect: string): Layer[] => {

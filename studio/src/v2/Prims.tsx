@@ -57,12 +57,24 @@ const portrait = (A: AspectSpec) => A.h > A.w;
 /** 竖屏：文字类原语整体（标题 + 内容块）下移到视觉重心，避免全部挤在上三分之一 */
 const settleY = (A: AspectSpec, h: number, used: number) => Math.max(0, (h - used) * (portrait(A) ? 0.38 : 0.3));
 export const notesCols = (n: number, A: AspectSpec) => (A.w > A.h ? (n <= 3 ? n : n === 4 ? 2 : 3) : A.h / A.w > 1.5 ? 1 : n <= 2 ? 1 : 2);
+/** 证物纸排布（与 v2_compile.sheet_rects 同式）：2~3 张横屏并列 / 竖屏纵排（P5.1：evidence 最多 3 张） */
 export const sheetRects = (n: number, area: Rect, A: AspectSpec): Rect[] => {
   if (n < 2) return [area];
   const g = 32;
-  return A.w > A.h
-    ? [{ ...area, w: (area.w - g) / 2 }, { ...area, x: area.x + (area.w + g) / 2, w: (area.w - g) / 2 }]
-    : [{ ...area, h: (area.h - g) / 2 }, { ...area, y: area.y + (area.h + g) / 2, h: (area.h - g) / 2 }];
+  const { x, y, w, h } = area;
+  if (n === 2)
+    return A.w > A.h
+      ? [{ ...area, w: (w - g) / 2 }, { ...area, x: x + (w + g) / 2, w: (w - g) / 2 }]
+      : [{ ...area, h: (h - g) / 2 }, { ...area, y: y + (h + g) / 2, h: (h - g) / 2 }];
+  if (A.w > A.h) {
+    // 3 张：主图 55% 宽 + 右侧两张叠放
+    const mw = (w - g) * 0.55;
+    const sx = x + mw + g, sw = (w - g) * 0.45, sh = (h - g) / 2;
+    return [{ x, y, w: mw, h }, { x: sx, y, w: sw, h: sh }, { x: sx, y: y + sh + g, w: sw, h: sh }];
+  }
+  const mh = (h - g) * 0.55; // 竖屏：主图在上 + 下方两张并排
+  const sy = y + mh + g, sh = (h - g) * 0.45, sw = (w - g) / 2;
+  return [{ x, y, w, h: mh }, { x, y: sy, w: sw, h: sh }, { x: x + sw + g, y: sy, w: sw, h: sh }];
 };
 export const containIn = (r: Rect, size: [number, number], top = false): Rect => {
   const k = Math.min(r.w / size[0], r.h / size[1]);
@@ -77,14 +89,38 @@ export const evSide = (A: AspectSpec, n: number) => A.w > A.h && n === 1;
 // ───────────── 公共小件 ─────────────
 const nowrap: React.CSSProperties = { whiteSpace: 'nowrap', lineHeight: 1.12 };
 
+/** 特写权重 0~1（P5.1，与 v2_compile.close_k 同式）：站点标题 / kicker 在特写子镜头期间平滑淡出，绝不被画框截成半截 */
+export const closeK = (s: StationData, f: number) => {
+  const K = s.cam?.keys;
+  if (!K || !K.length) return 0;
+  let w = K[0].shot === 'C' ? 1 : 0;
+  for (let j = 1; j < K.length; j++) {
+    const tg = K[j].shot === 'C' ? 1 : 0;
+    const dur = K[j].cut ?? SPEC.frame.beatDur;
+    let e: number;
+    if (dur <= 0) {
+      if (f < K[j].f) break;
+      e = 1;
+    } else {
+      const u = (f - (K[j].f - SPEC.frame.beatIn)) / dur;
+      if (u <= 0) break;
+      const m = Math.min(1, u);
+      e = m * m * (3 - 2 * m);
+    }
+    w += (tg - w) * e;
+  }
+  return w;
+};
+
 const Head: React.FC<P & { reserve?: boolean; width?: number }> = ({ s, th, A, f, reserve = true, width }) => {
-  const w = width ?? contentBox(s, A, reserve).w;
+  const w0 = width ?? contentBox(s, A, reserve).w;
+  const w = s.rhythm === 'reverse' && s.d?.slamW ? w0 - s.d.slamW : w0; // P5.1：倒叙砸章落点在标题行右端 → 标题让出印章位
   const e = s.t1 - 6;
   const k = pop(f, e, 14, 150);
   const line = ramp(f, e + 6, 16);
   const tf = fitFont(s.title || '', A.type.h2, w);
   return (
-    <div style={{ position: 'absolute', left: 0, top: 0, width: w, fontFamily: th.sans }}>
+    <div style={{ position: 'absolute', left: 0, top: 0, width: w, fontFamily: th.sans, opacity: 1 - closeK(s, f) }}>
       {s.kicker ? (
         <div style={{ ...nowrap, position: 'absolute', top: 0, fontFamily: th.mono, fontSize: A.type.label, color: th.accent, letterSpacing: '0.18em', opacity: ramp(f, e, 8) }}>{s.kicker}</div>
       ) : null}
@@ -485,9 +521,11 @@ const Bars: React.FC<P> = (p) => {
 
 // ───────────── 5. verdict 结案卷宗（P2：卷宗 3D 甩落 + 回形针 + 横线稿纸；条目一到站就以涂黑条在场，说到即擦除揭密 + 荧光底，最后盖章；
 //                P2.1：行距随条目数自适应、印章紧跟末条、竖屏整块内容在纸面上垂直居中——与 v2_compile.verdict_geom 同式） ─────────────
+/** P5.1 结案单最小行距（与 v2_compile.verdict_floor 同式）：条目行高 70 + 间隙；旧版 h2 × 1.9 让 16:9 只放得下 2 条 */
+export const verdictFloor = (A: AspectSpec) => Math.max(84, A.type.h2 * 1.45);
 export const verdictGeom = (n: number, A: AspectSpec, w: number, h: number, stamp?: string) => {
   const top = 60 + A.type.label * 1.5 + A.type.h2 * 1.4;
-  const ih = Math.min(A.type.h2 * 3, Math.max(A.type.h2 * 1.9, (h * 0.68 - top - 70) / Math.max(1, n)));
+  const ih = Math.min(A.type.h2 * 3, Math.max(verdictFloor(A), (h * 0.68 - top - 70) / Math.max(1, n)));
   const last = top + (Math.max(1, n) - 1) * ih + 70;
   const ss = stamp ? fitFont(stamp, A.type.h1 * 0.85, w * 0.72) : 0;
   const sy = stamp ? Math.min(h * 0.8, last + 40 + ss * 0.7) : last;
@@ -1035,9 +1073,9 @@ export const innerAt = (s: StationData, f: number) => {
 export const soloGeom = (A: AspectSpec, w: number, h: number) => {
   const y0 = headH(A) + 10;
   const ph = h - y0;
-  return { y0, ph, big: Math.min(A.type.hero * SPEC.rhythm.soloFont, ph * 0.42), small: A.type.body * 1.25, bw: w * 0.86 };
+  return { y0, ph, big: Math.min(A.type.hero * SPEC.rhythm.soloFont, ph * 0.42), small: A.type.body * 1.25, bw: w * SPEC.rhythm.soloBw }; // P5.1 与 v2_compile.solo_geom 同式
 };
-type SoloShot = { f: number; big: string; small?: string; num?: boolean; state?: string; stamp?: boolean; side?: string; img?: boolean };
+type SoloShot = { f: number; big: string; small?: string; num?: boolean; state?: string; stamp?: boolean; side?: string; img?: boolean | V2Image };
 /** solo 图片子画面（面板坐标；与 v2_compile.solo_img_rect 同式）：contain 零裁切 */
 export const soloImgRect = (G: { ph: number }, w: number, size: [number, number]) => containIn({ x: w * 0.06, y: 64, w: w * 0.88, h: G.ph - 120 }, size);
 
@@ -1060,7 +1098,8 @@ const Solo: React.FC<P> = (p) => {
   const bf = fitFont(cur.big, G.big, G.bw);
   const sf = cur.small ? fitFont(cur.small, G.small, G.bw) : 0;
   // 色块反相：偶数号子画面整块面板铺主题色、主体字用 onAccent（猫学长式色块硬切，亮度大翻转）；印章 / 红绿灯状态保持本色
-  const isImg = !!cur.img && !!s.d.exhibit;
+  const pic: V2Image | null = cur.img ? (typeof cur.img === 'object' ? cur.img : s.d.exhibit || null) : null; // P5.1：挂件 / 本段未上屏对齐图
+  const isImg = !!pic;
   const inv = idx >= 0 && idx % 2 === 1 && !cur.stamp && !cur.state && !isImg;
   const col = cur.stamp || cur.state === 'stop' ? th.danger : cur.state === 'go' ? th.go : cur.state === 'warn' ? th.warn : inv ? th.onAccent : th.ink;
   const txt = cur.num ? rollText(f, at, ROLL, cur.big) : cur.big;
@@ -1082,19 +1121,19 @@ const Solo: React.FC<P> = (p) => {
           <div style={{ position: 'absolute', inset: 0, backgroundImage: `linear-gradient(${th.grid} 2px, transparent 2px), linear-gradient(90deg, ${th.grid} 2px, transparent 2px)`, backgroundSize: '64px 64px' }} />
           <div style={{ position: 'absolute', inset: 0, backgroundImage: `repeating-linear-gradient(180deg, ${ink} 0 2px, rgba(0,0,0,0) 2px 7px)` }} />
           <div style={{ ...nowrap, position: 'absolute', right: 28, bottom: -G.ph * 0.1, fontFamily: th.mono, fontSize: G.ph * 0.7, fontWeight: 900, color: inv ? th.onAccent : th.accent, opacity: inv ? 0.12 : 0.09 }}>{String(Math.max(0, idx + 1)).padStart(2, '0')}</div>
-          <div style={{ position: 'absolute', inset: 0, background: '#FFFFFF', opacity: 0.26 * flash }} />
+          <div style={{ position: 'absolute', inset: 0, background: th.dark ? '#FFFFFF' : th.accent, opacity: (th.dark ? 0.26 : 0.18) * flash }} />
         </div>
         <div style={corner(true, true)} />
         <div style={corner(false, true)} />
         <div style={corner(true, false)} />
         <div style={corner(false, false)} />
         <div style={{ ...nowrap, position: 'absolute', left: 30, top: 22, fontFamily: th.mono, fontSize: A.type.label, color: th.accent, letterSpacing: '0.22em' }}>{idx >= 0 ? `CUE ${idx + 1}/${n}` : s.kicker || 'CUE'}</div>
-        {isImg ? (() => {
-          const r = soloImgRect(G, w, s.d.exhibit.size);
+        {pic ? (() => {
+          const r = soloImgRect(G, w, pic.size);
           return (
             <div style={{ position: 'absolute', left: r.x - 10, top: r.y - 10, width: r.w + 20, height: r.h + 20, opacity: clamp01(k * 3), transform: `scale(${lerp(1.05, 1, k).toFixed(4)})` }}>
               <div style={{ position: 'absolute', inset: 0, background: th.paper, borderRadius: 6, boxShadow: `0 24px 60px ${th.shadow}` }} />
-              <Img src={staticFile(s.d.exhibit.src)} style={{ position: 'absolute', left: 10, top: 10, width: r.w, height: r.h, objectFit: 'contain' }} />
+              <Img src={staticFile(pic.src)} style={{ position: 'absolute', left: 10, top: 10, width: r.w, height: r.h, objectFit: 'contain' }} />
             </div>
           );
         })() : null}
@@ -1119,10 +1158,10 @@ const SlamFx: React.FC<P> = ({ s, th, A, f }) => {
   if (!sl || f < sl.f - 3) return null;
   const [bx, by, bw, bh] = sl.box as number[];
   const [tx, ty, ts] = sl.to as number[];
-  const fly = ramp(f, sl.until, SPEC.shot.slamFly, Easing.inOut(Easing.cubic));
+  const fly = ramp(f, sl.fly ?? sl.until, SPEC.shot.slamFly, Easing.inOut(Easing.cubic)); // P5.1：相机拉回中景后再缩飞（特写里飞会冲出画框）
   const sm = slam(f, sl.f);
   const size = lerp(sl.font, ts, fly);
-  const cap = Math.max(1, (contentBox(s, A, true).w * 0.98) / (bw * 1.06)); // 砸章冲击过冲（1.9× → 1×）不出内容盒：竖屏巨型印章 0.84 宽时过冲会冲出屏幕
+  const cap = Math.min(Math.max(1, (contentBox(s, A, true).w * 0.98) / (bw * 1.06)), sl.maxSc ?? 99); // 砸章冲击过冲（1.9× → 1×）不出内容盒，也不出特写画框（maxSc）
   const scrim = (1 - fly) * clamp01((f - sl.f + 3) / 5);
   return (
     <>

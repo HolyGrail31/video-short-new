@@ -204,3 +204,14 @@
 - **三态路由**（V9 语义）：首 / 尾站与 C 级（中段 ≤2 次、间隔 ≥20s）hero、B 级 split、S/A 级 bubble；遮挡否决：hero 不上证物 / 爆炸 / 挂件全貌（首站是 burst 时 hero 只占聚拢前），split 压证物或遮标题 / 焦点（含 mood 压图标题）> 15% → bubble；bubble 碰证物 / 挂件 / 焦点 / solo 主体 / 砸屏 / 证物便签时提前 12 帧淡出，闪避到备选位（16:9 / 3:4 左下）或隐藏（9:16）；进 / 出证物站的形变改淡变，过场里两站同屏都避让。坐标见 `v2_spec.json → presenter.aspects`（9:16 全部右缘 ≤ 880，避开 x≥940 交互区与字幕带）。
 - **新门禁**：`G-PRES`（编译期 ERROR + frame_gate 行）—— 三态 rect 不出画 / 不压字幕带 / 不碰交互区，逐 2 帧可见胶囊不压证物 / 挂件 / 爆炸核心图全貌；`G-LIPSYNC`（编译期）—— 主判据 myvideo / voiceover / 时间轴时长差 ≤1 帧 + 代理 30fps CFR / GOP 15（ERROR），辅判据只抽前 10s 口部张口度变化 × 配音包络变化互相关（强相关且偏移 >1 帧才 ERROR，弱相关只 WARN，结果缓存 `_v2_presenter.json`）。`v2_render.py` 校验出镜代理已暂存。
 - **顺带修**：带挂件的站也能进 `solo`（挂件图作为独立满屏子画面插进最长空档，contain 零裁切、不做相机特写）→ 修复 1206 节奏连跑 ERROR；开场预告蒙太奇优先收纳未上屏素材（守 G-ASSET）；末子镜头空档量到下一站到站（修 G-BEAT 2.2s）；reverse 砸屏停留期不切别的子镜头、砸章过冲不出内容盒（9:16 巨型印章被裁）。
+
+### V2.5.1 P5.1（2026-12-11）：盲测止血与闭环修复（不含新原语 / 56 动效插件化 → P6）
+- **防串数据**：图片暂存名 = 文件内容 md5（`img_hash`，旧版按绝对路径）；出镜代理暂存名带指纹 `presenter_<hash>.mp4`（中文期号 slug 会撞车）；`v2_render` manifest 只写分块文件名，`build_capcut_draft` 按当前期号目录解析，指回外目录直接报错。
+- **素材归属**：burst 只收 alignment 对齐到本段的图（取消开场"预告蒙太奇"）；evidence ≤3 张；`home_backfill` 把没上屏的对齐图送回自己的站（文字站挂件 / 证物站补图 / solo 图片子画面 ≥ `soloImgMin`）。
+- **跨画幅**：verdict 行距下限 `verdict_floor`，仍放不下整站改 solo 逐条满屏（同一 narrative 切 16:9 不再报错）。
+- **特写零半截字**：`text_rects` 登记正文 / 印章 / 砸屏 / 副标题 / 便签；`close()` 在 z∈[zmin, z] 与 ±1/3 画框平移里搜"零半截字"机位（含呼吸推 + 漂移余量），落定后按真实时长复核；站点标题 / kicker 特写期淡出（`closeK`）；倒叙砸章等相机拉回后再缩飞（`slam.fly`）、过冲 ≤ `maxSc`；出血 mood 各画幅只推照片层。
+- **solo**：禁大景、主体宽 `soloBw` 0.56（留特写余量）；solo 面板（不含 mood / chapter）≤ `soloMax` 35%（按全片时长）、面板站不相邻；mood 节奏连跑单列 `photo` 类；contrast 等倒叙标题让出印章位（`slamW`）；浅色主题闪切改墨色 / 强调色。
+- **出镜**：hero 严格避让标题 / CTA / 焦点；split 首选 / 备选位（`splitAlt`）择优，正文零容忍；胶囊闪避让开所有已上屏正文；bubble 可见 / 隐藏游程 ≥ `minSeg` 75f（2.5s）；3:4 `bubbleAlt` 改右上角；代理按时间轴总帧数末帧补齐（1122 源片 4078 帧 → 4080）。
+- **剪映草稿**：`select_bgm` 兜底 `assets/*bgm*`（assets/bgm/ 缺失 = 1122 两版无 BGM 的根因），未关闭却没挂 BGM 红字报警；单声道配音 +3 dB（剪映声像律 −3 dB = 人声低 3 dB 的根因）；字幕 `maxLineWidth`（9:16 = 0.72 → 右缘 ≤ 929）+ `balance_lines` 均衡折行；片头片尾按画幅标记匹配，不符按 `brand.mismatch`（crop 铺满 / skip）+ 响度归一 `brand.targetLufs`。
+- **门禁**：G-ASSET 按有效露出（≥ `assetEffSec` 1.5s，burst 飞散不计）+ G-NOIMG（连续无图 > 20s WARN）；G-AUDIO（`--draft` 草稿 BGM 轨 / 单声道补偿，`--video --audio` 成片响度 · 停顿残差 · 人声增益）；G-SUB（9:16 字幕右缘 ≤ 940）；G-PRES 加 hero 压标题 / 胶囊压正文 / 闪烁游程；G-CROP（编译 ERROR + frame_gate 行）；G-LIPSYNC 复核代理帧数。
+
