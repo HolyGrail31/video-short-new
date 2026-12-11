@@ -204,6 +204,12 @@ def plan_gates(plan, ep_dir, gate, detail):
     kinds = sorted(set(trs))
     gate.add("G-CUT", f"过场种类 {len(kinds)}（{'/'.join(kinds)}）· 相邻重样 {adj} 次", f"{len(kinds)}", f"≥{G['cutMin']}·相邻0", len(kinds) >= G["cutMin"] and adj == 0)
     detail["cut"] = {k: trs.count(k) for k in kinds}
+    # G-PRES（P5-B）：仅本期挂了真人出镜胶囊时出现——三态 rect 不碰交互区 / 字幕带 / 不出画，可见胶囊逐 2 帧不压证物 / 挂件 / 爆炸核心图全貌
+    if plan.get("presenter"):
+        from v2_compile import presenter_violations
+        bad, vis = presenter_violations(plan)
+        gate.add("G-PRES", f"出镜胶囊违规（交互区 / 字幕带 / 证物全貌）· 可见 {vis}", f"{len(bad)}", "0", not bad)
+        detail["presenter"] = bad[:6] or f"{len(plan['presenter']['segs'])} 段"
     # G-ASSET
     m = {}
     clips = ep_dir / "clips"

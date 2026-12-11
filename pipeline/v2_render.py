@@ -138,7 +138,9 @@ def main():
             print("[v2_render] ERROR:", e)
         sys.exit(1)
     print("[v2_render] 分块闭合校验 PASS（零重叠 · 零缺帧 · 帧数之和 = 总帧数）")
-    missing = [im["src"] for s in plan["stations"] for im in (s["d"].get("imgs") or []) + ([s["d"]["img"]] if s["d"].get("img") else []) if not (STUDIO / "public" / im["src"]).is_file()]
+    missing = [im["src"] for s in plan["stations"] for im in (s["d"].get("imgs") or []) + [x for x in (s["d"].get("img"), s["d"].get("exhibit")) if x] if not (STUDIO / "public" / im["src"]).is_file()]
+    if plan.get("presenter") and not (STUDIO / "public" / plan["presenter"]["src"]).is_file():  # P5-B 出镜代理（v2_compile 暂存）
+        missing.append(plan["presenter"]["src"])
     if missing:
         raise SystemExit(f"[v2_render] 素材未暂存（先跑 v2_compile.py）: {missing[:5]}")
     if a.plan_only:

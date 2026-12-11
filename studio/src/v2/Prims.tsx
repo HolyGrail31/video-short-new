@@ -33,7 +33,8 @@ const PAD = SPEC.pad;
 const ROLL = SPEC.rollFrames;
 const X = SPEC.exhibit;
 const TEXT_PRIMS = ['chapter', 'notes', 'checklist', 'verdict', 'contrast', 'bars', 'flow'];
-const hasExhibit = (s: StationData) => !!s.d?.exhibit && TEXT_PRIMS.includes(s.prim);
+/** 挂件版式生效：P5 起带挂件的站也能进 solo，此时挂件图是 solo 的独立满屏子画面，文字区不再让位（与 v2_compile.exh_active 同式） */
+const hasExhibit = (s: StationData) => !!s.d?.exhibit && TEXT_PRIMS.includes(s.prim) && !(s.rhythm === 'solo' && !!s.d?.solo);
 /** 内容盒；挂了证物（P1 素材预算）时文字区让出横屏右侧 42% / 竖屏上方 36%（与 v2_compile.content_box 同一公式） */
 export const contentBox = (s: StationData, A: AspectSpec, reserve: boolean) => {
   let w = s.rect.w - 2 * PAD - (reserve ? A.rightReserve : 0);
@@ -1036,7 +1037,9 @@ export const soloGeom = (A: AspectSpec, w: number, h: number) => {
   const ph = h - y0;
   return { y0, ph, big: Math.min(A.type.hero * SPEC.rhythm.soloFont, ph * 0.42), small: A.type.body * 1.25, bw: w * 0.86 };
 };
-type SoloShot = { f: number; big: string; small?: string; num?: boolean; state?: string; stamp?: boolean; side?: string };
+type SoloShot = { f: number; big: string; small?: string; num?: boolean; state?: string; stamp?: boolean; side?: string; img?: boolean };
+/** solo 图片子画面（面板坐标；与 v2_compile.solo_img_rect 同式）：contain 零裁切 */
+export const soloImgRect = (G: { ph: number }, w: number, size: [number, number]) => containIn({ x: w * 0.06, y: 64, w: w * 0.88, h: G.ph - 120 }, size);
 
 /** solo 单点满屏（对标猫学长）：一次只放当前口播对应的 1 个巨型主体，下一句硬切换下一个（7 帧滚定数字 / 闪白 / 下划线扫入）；
  *  到站第一个子画面之前是"标题卡"。面板：网格 + 扫描线 + 幽灵序号 + 角标 + 进度格，保细节密度。 */
@@ -1057,7 +1060,8 @@ const Solo: React.FC<P> = (p) => {
   const bf = fitFont(cur.big, G.big, G.bw);
   const sf = cur.small ? fitFont(cur.small, G.small, G.bw) : 0;
   // 色块反相：偶数号子画面整块面板铺主题色、主体字用 onAccent（猫学长式色块硬切，亮度大翻转）；印章 / 红绿灯状态保持本色
-  const inv = idx >= 0 && idx % 2 === 1 && !cur.stamp && !cur.state;
+  const isImg = !!cur.img && !!s.d.exhibit;
+  const inv = idx >= 0 && idx % 2 === 1 && !cur.stamp && !cur.state && !isImg;
   const col = cur.stamp || cur.state === 'stop' ? th.danger : cur.state === 'go' ? th.go : cur.state === 'warn' ? th.warn : inv ? th.onAccent : th.ink;
   const txt = cur.num ? rollText(f, at, ROLL, cur.big) : cur.big;
   const cy = G.ph * 0.46;
@@ -1085,11 +1089,20 @@ const Solo: React.FC<P> = (p) => {
         <div style={corner(true, false)} />
         <div style={corner(false, false)} />
         <div style={{ ...nowrap, position: 'absolute', left: 30, top: 22, fontFamily: th.mono, fontSize: A.type.label, color: th.accent, letterSpacing: '0.22em' }}>{idx >= 0 ? `CUE ${idx + 1}/${n}` : s.kicker || 'CUE'}</div>
-        <div style={{ position: 'absolute', left: 0, width: w, top: cy - bf * 0.62, textAlign: 'center', opacity: clamp01(k * 3), transform: `scale(${lerp(1.16, 1, k).toFixed(4)})` }}>
+        {isImg ? (() => {
+          const r = soloImgRect(G, w, s.d.exhibit.size);
+          return (
+            <div style={{ position: 'absolute', left: r.x - 10, top: r.y - 10, width: r.w + 20, height: r.h + 20, opacity: clamp01(k * 3), transform: `scale(${lerp(1.05, 1, k).toFixed(4)})` }}>
+              <div style={{ position: 'absolute', inset: 0, background: th.paper, borderRadius: 6, boxShadow: `0 24px 60px ${th.shadow}` }} />
+              <Img src={staticFile(s.d.exhibit.src)} style={{ position: 'absolute', left: 10, top: 10, width: r.w, height: r.h, objectFit: 'contain' }} />
+            </div>
+          );
+        })() : null}
+        {!isImg ? <div style={{ position: 'absolute', left: 0, width: w, top: cy - bf * 0.62, textAlign: 'center', opacity: clamp01(k * 3), transform: `scale(${lerp(1.16, 1, k).toFixed(4)})` }}>
           <div style={{ ...nowrap, display: 'inline-block', fontSize: bf, fontWeight: 900, color: col, letterSpacing: '-0.01em', textShadow: `0 10px 34px ${th.shadow}`, ...(cur.stamp ? { border: `${bd.toFixed(1)}px solid ${th.danger}`, borderRadius: bf * 0.12, padding: `${(bf * 0.12).toFixed(1)}px ${(bf * 0.3).toFixed(1)}px`, transform: 'rotate(-5deg)' } : {}) }}>{txt}</div>
-        </div>
-        {!cur.stamp ? <div style={{ position: 'absolute', left: (w - tw) / 2, top: cy + bf * 0.66, width: tw * ramp(f, at + 3, 10), height: 10, borderRadius: 5, background: inv ? th.onAccent : th.accent }} /> : null}
-        {cur.small ? <div style={{ ...nowrap, position: 'absolute', left: 0, width: w, top: cy + bf * 0.66 + 34, textAlign: 'center', fontSize: sf, fontWeight: 800, color: cur.state ? col : inv ? th.onAccent : th.inkDim, opacity: ramp(f, at + 4, 8) }}>{cur.small}</div> : null}
+        </div> : null}
+        {!cur.stamp && !isImg ? <div style={{ position: 'absolute', left: (w - tw) / 2, top: cy + bf * 0.66, width: tw * ramp(f, at + 3, 10), height: 10, borderRadius: 5, background: inv ? th.onAccent : th.accent }} /> : null}
+        {cur.small && !isImg ? <div style={{ ...nowrap, position: 'absolute', left: 0, width: w, top: cy + bf * 0.66 + 34, textAlign: 'center', fontSize: sf, fontWeight: 800, color: cur.state ? col : inv ? th.onAccent : th.inkDim, opacity: ramp(f, at + 4, 8) }}>{cur.small}</div> : null}
         <div style={{ position: 'absolute', left: 0, width: w, bottom: 26, display: 'flex', justifyContent: 'center', gap: 10 }}>
           {shots.map((_, j) => (
             <div key={j} style={{ width: 44, height: 8, borderRadius: 4, background: j <= idx ? th.accent : th.cardLine }} />
@@ -1101,7 +1114,7 @@ const Solo: React.FC<P> = (p) => {
 };
 
 /** reverse 倒叙暴击：到站先砸定性印章 / 无数字主结论（巨型 + 暗罩），停 slamHold 帧后缩飞到落点（verdict = 印章位，其它 = 右上角），条目再按字幕 cue 揭晓 */
-const SlamFx: React.FC<P> = ({ s, th, f }) => {
+const SlamFx: React.FC<P> = ({ s, th, A, f }) => {
   const sl = s.d.slam;
   if (!sl || f < sl.f - 3) return null;
   const [bx, by, bw, bh] = sl.box as number[];
@@ -1109,11 +1122,12 @@ const SlamFx: React.FC<P> = ({ s, th, f }) => {
   const fly = ramp(f, sl.until, SPEC.shot.slamFly, Easing.inOut(Easing.cubic));
   const sm = slam(f, sl.f);
   const size = lerp(sl.font, ts, fly);
+  const cap = Math.max(1, (contentBox(s, A, true).w * 0.98) / (bw * 1.06)); // 砸章冲击过冲（1.9× → 1×）不出内容盒：竖屏巨型印章 0.84 宽时过冲会冲出屏幕
   const scrim = (1 - fly) * clamp01((f - sl.f + 3) / 5);
   return (
     <>
       {scrim > 0.01 ? <div style={{ position: 'absolute', inset: -20, borderRadius: 16, background: th.bg0, opacity: 0.62 * scrim }} /> : null}
-      <div style={{ position: 'absolute', left: lerp(bx + bw / 2, tx, fly), top: lerp(by + bh / 2, ty, fly), transform: `translate(-50%,-50%) rotate(${(lerp(-4, -8, fly) + sm.rot).toFixed(2)}deg) scale(${(fly > 0 ? 1 : sm.sc).toFixed(4)})`, opacity: sm.o, zIndex: 8 }}>
+      <div style={{ position: 'absolute', left: lerp(bx + bw / 2, tx, fly), top: lerp(by + bh / 2, ty, fly), transform: `translate(-50%,-50%) rotate(${(lerp(-4, -8, fly) + sm.rot).toFixed(2)}deg) scale(${(fly > 0 ? 1 : Math.min(sm.sc, cap)).toFixed(4)})`, opacity: sm.o, zIndex: 8 }}>
         <div style={{ ...nowrap, padding: `${(size * 0.16).toFixed(1)}px ${(size * 0.4).toFixed(1)}px`, border: `${Math.max(5, size * 0.07).toFixed(1)}px solid ${th.danger}`, borderRadius: size * 0.12, color: th.danger, fontFamily: th.sans, fontWeight: 900, fontSize: size, letterSpacing: '0.06em', background: th.dark ? 'rgba(0,0,0,0.45)' : 'rgba(255,255,255,0.82)', boxShadow: `0 0 ${(40 * (1 - fly)).toFixed(1)}px ${th.danger}` }}>{sl.text}</div>
       </div>
     </>

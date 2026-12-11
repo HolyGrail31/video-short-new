@@ -70,7 +70,7 @@ const lerpRect = (a: Rect, b: Rect, t: number): Rect => ({
  * 源宽高比偏离 16:9 越多，说明 objectFit:'cover' 自身裁切幅度已经越大，额外推挤可以相应减小，
  * 但方向（60%/60%，偏离左上角）始终不变——钳制在 [1.06, 1.18]，避免裁切不足露出水印或过度切到头顶。
  */
-const computeHeroCrop = (aspectRatio?: number): { scale: number; originX: number; originY: number } => {
+export const computeHeroCrop = (aspectRatio?: number): { scale: number; originX: number; originY: number } => {
   const ar = aspectRatio && aspectRatio > 0 ? aspectRatio : 16 / 9;
   const target = 16 / 9;
   const delta = Math.abs(ar - target) / target;

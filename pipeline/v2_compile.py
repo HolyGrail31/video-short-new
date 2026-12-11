@@ -18,6 +18,7 @@ import json
 import math
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -287,6 +288,21 @@ def chapter_geom(A, title, w, h):
     return tf, h * 0.38 - tf / 2
 
 
+SOLO_FLEX = ("notes", "checklist", "verdict", "contrast")
+
+
+def exh_active(st):
+    """挂件版式是否生效（文字区让出半屏）：P5 起带挂件的站也能进 solo，此时挂件图改作 solo 的一个独立满屏子画面，文字区不再让位"""
+    d = st.get("d") or {}
+    return bool(d.get("exhibit")) and st["prim"] in TEXT_PRIMS and not (st.get("rhythm") == "solo" and d.get("solo"))
+
+
+def solo_img_rect(A, G4, w, size):
+    """solo 图片子画面（与 Prims.tsx soloImgRect 同式；站点内容坐标）：面板内 contain，零裁切"""
+    x, y, ww, hh = contain_in((w * 0.06, 64.0, w * 0.88, G4["ph"] - 120.0), size)
+    return (x, G4["y0"] + y, ww, hh)
+
+
 def l1_geom(st, A, v=4):
     """返回 (bbox, foci, els)：
     els  = [(rect, f_on)] L1 实际元素矩形（站点内容坐标，原点 = rect + PAD；f_on 起才算上屏）—— G-FILL 按其并集面积计，L0 墙 / 网格 / 暗角不算；
@@ -296,7 +312,7 @@ def l1_geom(st, A, v=4):
     d = st.get("d") or {}
     prim = st["prim"]
     land = A["w"] > A["h"]
-    exh = d.get("exhibit") if prim in TEXT_PRIMS else None
+    exh = d.get("exhibit") if exh_active(st) else None
     w, h = content_box(A, True, bool(exh))
     title = st.get("title") or ""
     t1 = st["t1"] if st["f0"] else 0
@@ -619,7 +635,7 @@ def solo_geom(A, w, h):
 def focus_rects(st, A, els):
     """P4 特写候选 [(cue 帧, rect(站点内容坐标), anchor)]；anchor 'l' = 行式条目左对齐裁切，'c' = 居中裁切"""
     d, prim = st.get("d") or {}, st["prim"]
-    exh = d.get("exhibit") if prim in TEXT_PRIMS else None
+    exh = d.get("exhibit") if exh_active(st) else None
     body = els[: len(els) - (1 if exh else 0)]
     w, h = content_box(A, True, bool(exh))
     dy = exhibit_dy(A) if exh else 0.0
@@ -629,6 +645,9 @@ def focus_rects(st, A, els):
     if st.get("rhythm") == "solo" and d.get("solo"):  # P4 solo：特写对准当前子画面的巨型主体
         G4 = solo_geom(A, w, h)
         for sh in [{"f": t1, "big": st.get("title") or ""}] + d["solo"]:
+            if sh.get("img"):  # 挂件图子画面：整图必须完整入画（n = 不许裁）
+                out.append((sh["f"], solo_img_rect(A, G4, w, d["exhibit"]["size"]), "n"))
+                continue
             bf = fit_font(sh["big"], G4["big"], G4["bw"])
             tw_ = text_w(sh["big"], bf)
             out.append((sh["f"], ((w - tw_) / 2, G4["y0"] + G4["ph"] * 0.46 - bf * 0.62, tw_, bf * 1.3), "n"))  # n = 不许裁切（长句放不下就不推）
@@ -711,6 +730,172 @@ def close_shot(rect, anchor, A, z_lo=0.0, dims=None, need=None):
     return x2 + w2 / 2, y2 + h2 / 2, round(z, 3), max(w2 * z / sw, h2 * z / sh)
 
 
+# ───────────── P5-B 真人出镜三态胶囊（与 Presenter.tsx / StationView 同式） ─────────────
+BIN = ROOT / "studio" / "node_modules" / "@remotion" / "compositor-win32-x64-msvc"
+FFMPEG_BIN = str(BIN / "ffmpeg.exe") if (BIN / "ffmpeg.exe").is_file() else "ffmpeg"
+FFPROBE_BIN = str(BIN / "ffprobe.exe") if (BIN / "ffprobe.exe").is_file() else "ffprobe"
+HARD_KINDS = ("evidence", "exhibit", "burst")  # 红线 4：证物 / 挂件 / 爆炸核心图的全貌期严禁被胶囊遮挡
+
+
+def pres_rect(AP, seg):
+    if seg["pos"] == "hide":
+        return None
+    r = AP.get("bubbleAlt") if seg["pos"] == "b" else AP[seg["mode"]]
+    return list(r) if r else None
+
+
+def presenter_at(P, f, aspect):
+    """第 f 帧胶囊图层 [(rect5, 不透明度, hero 权重)]：跨形态 morph 帧插值（进 evidence 站改淡变）；同形态换位 / 隐藏走 fade 帧淡出 + 淡入"""
+    PS = SPEC["presenter"]
+    AP, M, FD = PS["aspects"][aspect], PS["morph"], PS["fade"]
+    segs = P["segs"]
+    k = -1
+    for j, s in enumerate(segs):
+        if s["f"] <= f:
+            k = j
+        else:
+            break
+    if k < 0:
+        return []
+    cur = segs[k]
+    rc, u = pres_rect(AP, cur), f - cur["f"]
+    hw = lambda s: 1.0 if s["mode"] == "hero" else 0.0  # noqa: E731
+    if k == 0:
+        return [(rc, min(1.0, u / M), hw(cur))] if rc else []
+    prev = segs[k - 1]
+    rp = pres_rect(AP, prev)
+    if rp and rc and prev["mode"] != cur["mode"] and cur.get("x") != "fade":
+        q = min(1.0, u / M)
+        q = q * q * (3 - 2 * q)
+        return [([a + (b - a) * q for a, b in zip(rp, rc)], 1.0, hw(prev) + (hw(cur) - hw(prev)) * q)]
+    out = []
+    if rp and u < FD:
+        out.append((rp, 1 - u / FD, hw(prev)))
+    if rc:
+        s0 = FD if rp else 0
+        if u >= s0:
+            out.append((rc, min(1.0, (u - s0) / FD), hw(cur)))
+    return out
+
+
+def screen_rect(st, k, rl, f, A):
+    """站点 k 内容坐标矩形 → 第 f 帧屏幕矩形（世界摄影机 + 9:16 内容盒内放大，与 Episode / StationView 同式；忽略震屏）"""
+    s = st[k]
+    cx, cy, z, _i, _pi = cam_at(f, st)
+    ox, oy = s["rect"]["x"] + PAD, s["rect"]["y"] + PAD
+    x, y, w, h = rl
+    inn = None if (s["prim"] == "mood" and (s["d"].get("img") or {}).get("bleed")) else inner_at(s, f)
+    if inn and inn[0] > 1.001:
+        iz, ix, iy = inn
+        bw, H = s["rect"]["w"] - 2 * PAD - A["rightReserve"], s["rect"]["h"] - 2 * PAD
+        tx, ty = min(0.0, max(bw * (1 - iz), bw / 2 - ix * iz)), min(0.0, max(H * (1 - iz), H / 2 - iy * iz))
+        x0, y0, x1, y1 = max(0.0, tx + x * iz), max(0.0, ty + y * iz), min(bw, tx + (x + w) * iz), min(H, ty + (y + h) * iz)
+        if x1 <= x0 or y1 <= y0:
+            return None
+        x, y, w, h = x0, y0, x1 - x0, y1 - y0
+    return (A["safe"]["x"] + A["safe"]["w"] / 2 + (ox + x - cx) * z, A["safe"]["y"] + A["safe"]["h"] / 2 + (oy + y - cy) * z, w * z, h * z)
+
+
+def protect_list(s, A, dodge=False):
+    """站点内需要避让的内容 [(rect_local, f_from, f_to, kind)]：标题 / 当前焦点（solo 主体、行条目…）/ reverse 砸屏 / 证物 / 挂件 / 爆炸核心图"""
+    T = A["type"]
+    d, prim = s["d"], s["prim"]
+    _box, _foci, els = l1_geom(s, A)
+    t1 = s["t1"] if s["f0"] else 0
+    out = [(r, t1, s["f1"], "title") for r, _ in els if abs(r[3] - T["h2"] * 1.25) < 0.5]
+    if prim == "evidence":  # 红线 4 门禁从落定起算；闪避（dodge）从入场 t1 - 10 起就让开，斜切 / 翻落途中扫过的区域也不压
+        sheets = [r for r, _ in els if abs(r[3] - T["h2"] * 1.25) >= 0.5]
+        landed = t1 - 10 + SPEC["evidence"]["enterBy"][d.get("variant", "drop")]
+        out += [(r, t1 - 10 if dodge else landed, s["f1"], "evidence") for r in sheets]
+        notes = d.get("notes") or []
+        if notes and sheets:  # 证物下方的数字便签（与 Prims.tsx EvidenceNotes 同式）
+            w_ = content_box(A, True)[0]
+            nh = T["num"] * 0.82 * 1.1 + T["body"] * 1.3 + 40
+            sb = sheets[0][1] + sheets[0][3]
+            out += [((0.0, sb + 36 + i * (nh + 20), w_, nh), it["f"], s["f1"], "focus") for i, it in enumerate(notes)]
+    if prim == "burst":
+        wf, hf = content_box(A, False)
+        out.append(((0.0, 0.0, wf, hf), d["gather"], s["f1"], "burst"))
+    if prim == "mood" and s.get("title"):  # mood 压图标题（与 Prims.tsx Mood → Caption 同式）
+        wf, hf = content_box(A, False)
+        img = d.get("img") or {}
+        if img.get("bleed"):
+            cx_, bot, tw = 0.0, hf - 8, wf * 0.8
+        else:
+            fx, fy, fw, fh = contain_in((0, 0, wf, hf), img.get("size") or [16, 9])
+            cx_, bot, tw = fx + 32, fy + fh - 28, fw - 64
+        tf = fit_font(s["title"], T["h1"], tw)
+        sf = fit_font(s.get("sub") or "", T["body"] * 1.1, tw) if s.get("sub") else 0
+        hh = tf * 1.15 + sf * 1.5
+        cw = max(text_w(s["title"], tf), text_w(s.get("sub") or "", sf) if sf else 0)
+        out.append(((cx_, bot - hh - 18, min(tw, cw), hh + 18), t1, s["f1"], "title"))
+    if exh_active(s):  # 挂件 3D 滑入 exhibit.enter 帧后才是全貌
+        out.append((els[-1][0], d["exhibit"]["f"] + SPEC["exhibit"]["enter"], s["f1"], "exhibit"))
+    fr = sorted(focus_rects(s, A, els), key=lambda q: q[0])
+    for j, q in enumerate(fr):
+        out.append((q[1], q[0], fr[j + 1][0] if j + 1 < len(fr) else s["f1"], "focus"))
+    sl = d.get("slam")
+    if sl:
+        dy = exhibit_dy(A) if exh_active(s) else 0.0
+        bx, by, bw_, bh_ = sl["box"]
+        out.append(((bx, dy + by, bw_, bh_), sl["f"], sl["until"] + SPEC["shot"]["slamFly"], "slam"))
+    return out
+
+
+def pres_hit(r5, R, m=0.0):
+    """胶囊（圆 / 圆角框）与屏幕矩形 R 是否相交（外扩 m 像素）"""
+    if not r5 or not R:
+        return False
+    x, y, w, h, rad = r5
+    if rad >= 0.45 * min(w, h):
+        cx, cy, rr = x + w / 2, y + h / 2, min(w, h) / 2 + m
+        nx, ny = min(max(cx, R[0]), R[0] + R[2]), min(max(cy, R[1]), R[1] + R[3])
+        return (nx - cx) ** 2 + (ny - cy) ** 2 < rr * rr
+    return overlap((x - m, y - m, w + 2 * m, h + 2 * m), R) > 0
+
+
+def presenter_violations(plan):
+    """G-PRES：① 三态 rect 全部在画内、底边在字幕带之上、9:16 不碰右侧交互区；② 逐 2 帧：可见胶囊不压证物 / 挂件 / 爆炸核心图全貌。→ (违规, 三态可见时长)"""
+    P = plan.get("presenter")
+    if not P:
+        return [], {}
+    asp = plan["aspect"]
+    A, AP = SPEC["aspects"][asp], SPEC["presenter"]["aspects"][asp]
+    Z = A.get("zone")
+    bad = []
+    for key in ("hero", "split", "bubble", "bubbleAlt"):
+        r = AP.get(key)
+        if not r:
+            continue
+        x, y, w, h, _ = r
+        if x < 0 or y < 0 or x + w > A["w"] or y + h > A["h"]:
+            bad.append(f"{key} {r} 出画")
+        if y + h > AP["subBand"][0]:
+            bad.append(f"{key} 底边 {y + h} 压字幕带 {AP['subBand']}")
+        if Z and overlap((x, y, w, h), (Z["x"], Z["y"], Z["w"], Z["h"])) > 0:
+            bad.append(f"{key} {r} 侵入 {asp} 右侧交互区")
+    st = plan["stations"]
+    prot = [[q for q in protect_list(s, A) if q[3] in HARD_KINDS] for s in st]
+    vis = {}
+    seen = set()
+    for f in range(0, plan["durationInFrames"], 2):
+        layers = [ly for ly in presenter_at(P, f, asp) if ly[1] > 0.02]
+        for r5, _o, hwt in layers:
+            md = "hero" if hwt > 0.5 else ("split" if r5[2] >= 300 else "bubble")
+            vis[md] = vis.get(md, 0) + 2
+        if not layers:
+            continue
+        _cx, _cy, _z, i, pi = cam_at(f, st)
+        for q in [i] + ([pi] if pi is not None else []):  # 过场中两站同屏
+            for rl, fa, fb, kind in prot[q]:
+                if fa <= f < (fb if q == i else 10 ** 9):
+                    R = screen_rect(st, q, rl, f, A)
+                    if R and any(pres_hit(r5, R) for r5, _o, _h in layers) and (st[q]["id"], kind) not in seen:
+                        seen.add((st[q]["id"], kind))
+                        bad.append(f"{st[q]['id']}: 第 {f} 帧胶囊压住{kind}全貌（红线 4）")
+    return bad, {k: round(v / FPS, 1) for k, v in vis.items()}
+
+
 # ───────────── 字幕逐字时间轴（与 V10 cue_char_frame 同一算法，返回绝对帧） ─────────────
 class SegText:
     def __init__(self, seg, subs):
@@ -756,7 +941,7 @@ def split_phrase(text):
 
 
 class Compiler:
-    def __init__(self, episode, aspect=None, world=None, stage=True):
+    def __init__(self, episode, aspect=None, world=None, stage=True, presenter=True):
         self.ep = (ROOT / episode).resolve() if not Path(episode).is_absolute() else Path(episode)
         self.errors, self.warns, self.log = [], [], []
         self.grid = json.loads((self.ep / "timeline_grid.json").read_text(encoding="utf-8"))
@@ -771,6 +956,8 @@ class Compiler:
             raise SystemExit(f"[v2_compile] unknown world {self.world} (one of {WORLDS})")
         self.A = SPEC["aspects"][self.aspect]
         self.stage = stage
+        self.use_presenter = presenter
+        self.lipsync_info, self.pres_log, self.pres_vis = None, [], {}
         self.slug = re.sub(r"[^a-zA-Z0-9_\-]", "_", self.ep.name).strip("_") or "ep"
         self.pub = ROOT / "studio" / "public" / "_v2" / self.slug
         self.units = {u.get("seg"): u for u in self.nar.get("units") or [] if isinstance(u, dict)}
@@ -1082,6 +1269,7 @@ class Compiler:
                 p["exhibit"] = None
                 st = self.build(k, p)
             stations.append(st)
+        self.preview_backfill(stations)
         self._vcount = 0
         for k, (st, p) in enumerate(zip(stations, pre)):
             self.p4_post(k, st, p)
@@ -1099,6 +1287,9 @@ class Compiler:
         }
         self.gates(plan, pre)
         self.p4_gates(plan, pre)
+        if self.use_presenter and (self.ep / "myvideo.mp4").is_file():  # P5-B：只有本期有出镜素材才写 presenter（无出镜期 plan 零变化）
+            plan["presenter"] = self.build_presenter(plan, pre)
+            self.pres_gates(plan)
         return plan, pre
 
     # ── P1：素材预算（纯文字站点挂一张口播点名的证物；未上屏素材优先） ──
@@ -1230,6 +1421,28 @@ class Compiler:
         mf = self.A["minFont"]
         return any(t[0] and fit_font(t[0], t[1], t[2]) < mf for t in p["texts"])
 
+    def preview_backfill(self, stations):
+        """P5：开场预告蒙太奇（burst preview，C 级豁免实体绑定）优先收纳没在任何站上 L1 的素材——把已在别站当主图 / 挂件的预告图换下来，守 G-ASSET"""
+        s0 = stations[0] if stations else None
+        if not s0 or s0["prim"] != "burst" or not s0["d"].get("preview"):
+            return
+        d = s0["d"]
+        used = {im["src"] for s in stations[1:] for im in (s["d"].get("imgs") or []) + [x for x in (s["d"].get("img"), s["d"].get("exhibit")) if x]}
+        mine = {im["src"] for im in d["imgs"]}
+        spare = [im for im in self.episode_images() if im["src"] not in used and im["src"] not in mine]
+        swaps = []
+        for j, im in enumerate(d["imgs"]):
+            if j != d.get("core", 0) and im["src"] in used and spare:
+                nw = spare.pop(0)
+                d["imgs"][j] = {k_: nw[k_] for k_ in ("src", "size", "dark")}
+                swaps.append(nw.get("file") or nw["src"])
+        while spare and len(d["imgs"]) < 6:
+            nw = spare.pop(0)
+            d["imgs"].append({k_: nw[k_] for k_ in ("src", "size", "dark")})
+            swaps.append(nw.get("file") or nw["src"])
+        if swaps:
+            self.warns.append(f"{s0['id']}: 预告蒙太奇收纳未上屏素材 {swaps}")
+
     # ── P4：节奏语法（solo 单点满屏快切 / reveal 全在场逐条点亮 / reverse 倒叙暴击；同节奏最多连续 maxRun 站） ──
     RH_FORCE = {"mood": "solo", "chapter": "solo", "evidence": "reveal", "burst": "reveal", "flow": "reveal", "bars": "reveal"}
     RH_FLEX = {"notes": ("solo", "reveal"), "checklist": ("solo", "reverse", "reveal"), "verdict": ("solo", "reverse", "reveal"), "contrast": ("solo", "reverse", "reveal")}
@@ -1257,8 +1470,7 @@ class Compiler:
                 r = self.RH_FORCE[prim]
             else:
                 opts = list(self.RH_FLEX.get(prim, ("reveal",)))
-                if p.get("exhibit"):  # 用户拍板：solo 必须真满屏 → 带挂件的站不进 solo（挂件常驻半屏）
-                    opts = [o for o in opts if o != "solo"]
+                # P5：带挂件的站也可进 solo（挂件图改作独立满屏子画面，见 p4_post）
                 if "reverse" in opts and not self.slam_text(p):
                     opts.remove("reverse")
 
@@ -1299,7 +1511,7 @@ class Compiler:
         if Z:
             cxs = A["safe"]["x"] + A["safe"]["w"] / 2
             st["zl"] = [round(st["rect"]["x"] + PAD + content_box(A, True)[0], 1), Z["x"] - S["zoneMargin"] - cxs]
-        exh = bool(d.get("exhibit")) and prim in TEXT_PRIMS
+        exh = bool(d.get("exhibit")) and prim in TEXT_PRIMS and not (st["rhythm"] == "solo" and prim in self.RH_FLEX)
         CW, CH = content_box(A, True, exh)
         t1 = st["t1"] if k else 0
         if prim == "verdict":
@@ -1317,6 +1529,14 @@ class Compiler:
             else:
                 shots = [{"f": d[k_]["f"], "big": d[k_]["value"], "small": d[k_].get("label") or "", "num": True, "side": k_[0].upper()} for k_ in ("left", "right") if d.get(k_)]
             shots.sort(key=lambda x: x["f"])
+            if d.get("exhibit"):  # P5：挂件图作为独立满屏子画面，插进最长的一段空档（守 G-ASSET；图片 contain 零裁切，不做相机特写）
+                edges = [t1] + [sh["f"] for sh in shots] + [st["f1"]]
+                j = max(range(len(edges) - 1), key=lambda q: edges[q + 1] - edges[q])
+                fi = int(edges[j] + (0 if j == 0 else (edges[j + 1] - edges[j]) * 0.4))
+                if edges[j + 1] - fi < SPEC["evidence"]["fullViewMin"] + 10:
+                    self.warns.append(f"{st['id']}: solo 挂件图子画面只有 {edges[j + 1] - fi}f")
+                shots.append({"f": fi, "img": True, "big": "", "small": ""})
+                shots.sort(key=lambda x: x["f"])
             d["solo"] = shots
             G4 = solo_geom(A, CW, CH)
             vis = [fit_font(st.get("title") or "", T_["h2"], CW)] if st.get("title") else []
@@ -1507,6 +1727,8 @@ class Compiler:
             cur = c_
         if prim == "evidence" and d.get("push"):  # 透镜推镜进行中不切相机（不叠特写、不打断推镜）
             picked = [c for c in picked if not (d["push"]["at"] - 2 < c < d["push"]["release"] + E["releaseDur"])]
+        if slam_:  # reverse 砸屏停留期间不切别的子镜头（砸屏本身就是主体；否则竖屏盒内特写会把巨型印章裁掉）
+            picked = [c for c in picked if c >= slam_["until"]]
         # ── 景别序列 ──
         if slam_ and not zone:
             sh0 = close(t1, None, slam_rect, "c")
@@ -1555,8 +1777,9 @@ class Compiler:
                 kk["cut"] = cut_of(j, cls, shots[j - 1][1])
             keys.append(kk)
             inner = {q: kk[q] for q in ("iz", "ix", "iy")} if zone else {}
-            fb = shots[j + 1][0] if j + 1 < len(shots) else f1 + 4
-            lo, hi = fa + max(F["beatMinSep"], kk.get("cut", 0) + 4), fb - F["beatDur"] - 4
+            nxt = self._pre[k + 1]["t1"] if k + 1 < len(self._pre) else f1 + 4
+            fb = shots[j + 1][0] if j + 1 < len(shots) else max(f1 + 4, nxt)  # P5：末子镜头空档量到下一站到站（过场不计视觉事件，与 G-BEAT 同口径）
+            lo, hi = fa + max(F["beatMinSep"], kk.get("cut", 0) + 4), min(fb - F["beatDur"] - 4, f1 - 12)
             raw = [(f_, (ox + x_, oy + y_)) for f_, x_, y_ in foci] + [(l_, None) for l_ in lines]
             raw = sorted([c for c in raw if lo <= c[0] <= hi], key=lambda c: (c[0], c[1] is None))
             beats = []
@@ -1641,13 +1864,14 @@ class Compiler:
               "page": p["page"], "pageTurn": p["pageTurn"], "rect": p["rect"], "title": p["title"], "kicker": p["kicker"], "sub": p["sub"], "d": {}}
         p["texts"] = []  # (text, base, box_w, slot, check_numbers, explicit, src, expr)
         A = self.A
-        exh = p.get("exhibit") if p["prim"] in TEXT_PRIMS else None
+        exh_d = p.get("exhibit") if p["prim"] in TEXT_PRIMS else None
+        exh = None if (p.get("rhythm") == "solo" and p["prim"] in self.RH_FLEX) else exh_d  # solo 站：挂件图是子画面，文字区不让位
         CW, CH = content_box(A, True, bool(exh))
         CWf, _ = content_box(A, False, bool(exh))
         T_ = A["type"]
         head = lambda reserve=True: p["texts"].append((p["title"], T_["h2"], content_box(A, reserve, bool(exh))[0], "title", True, True, None, None))  # noqa: E731
-        if exh:
-            st["d"]["exhibit"] = {"src": exh["src"], "size": exh["size"], "dark": exh["dark"], "f": int(max(0, ctx["t1"] - 8)), "file": exh["file"]}
+        if exh_d:
+            st["d"]["exhibit"] = {"src": exh_d["src"], "size": exh_d["size"], "dark": exh_d["dark"], "f": int(max(0, ctx["t1"] - 8)), "file": exh_d["file"]}
         lastf = [ctx["t1"] - 4 - 8]
 
         def fr(cue, label, fb_step=24, explicit=ex):
@@ -1837,41 +2061,77 @@ class Compiler:
         return st
 
     def events(self, stations):
+        """P5-A 句级音效：按 8 个材质槽位发事件 {f, slot, v?（变体）, w?（权重）}——具体文件 / 增益 / hit_ms / 备选轮换 / 限频
+        由 assets/sfx/sfx_map.json + v2_audio.sfx_schedule 决定（可手改换素材，不必重编译）。impacts = 震屏帧 = BGM 冲击压音点。"""
         cand, impacts = [], []
+
+        def add(f, slot, pr, w=1.0, v=None):
+            cand.append((int(f), slot, pr, w, v))
+
         for s in stations:
-            d = s["d"]
+            d, prim = s["d"], s["prim"]
             if s["t0"] > 0:
-                cand.append((s["t0"], "swoosh" if s["pageTurn"] else "whoosh", 0.22, 2 if s["pageTurn"] else 1))
-            for key in ("items", "rows"):
-                for it in d.get(key) or []:
-                    cand.append((it["f"], "tick", 0.3, 1))
-            if d.get("left"):
-                cand.append((d["left"]["f"], "tick", 0.3, 1))
+                tr = s.get("trans") or ("page" if s["pageTurn"] else "whip")
+                mid = (s["t0"] + s["t1"]) // 2
+                if tr == "page":
+                    add(mid, "paper_flip", 2)
+                elif tr == "zoom":
+                    add(mid, "burst_boom", 2, 0.5)
+                elif tr == "flash":
+                    add(mid, "flash_snap", 2)
+                else:
+                    add(mid, "whoosh_deep", 1)
+            if prim == "chapter":
+                add(s["t1"] + 6, "paper_flip", 1, 0.7)
+            solo = bool(d.get("solo"))
+            if solo:
+                for sh in d["solo"]:
+                    add(sh["f"], "flash_snap", 2)
+            else:
+                items = d.get("items") or []
+                for j, it in enumerate(items):
+                    if prim == "flow":
+                        add(it["f"], "tech_pulse", 1, 1.0, "reveal" if j == len(items) - 1 and len(items) > 1 else None)
+                    elif prim == "checklist":
+                        add(it["f"], "stamp_slam", 2, 0.8, "light")
+                    elif prim == "verdict":
+                        add(it["f"], "marker_wipe", 1)
+                    else:
+                        add(it["f"], "mech_tick", 1)
+                if d.get("left"):
+                    add(d["left"]["f"], "mech_tick", 1)
+            for r in d.get("rows") or []:
+                add(r["f"], "tech_pulse", 1)
             if d.get("right"):
-                cand.append((d["right"]["f"], "pop", 0.34, 3))
+                add(d["right"]["f"], "stamp_slam", 3)
                 impacts.append(d["right"]["f"])
             if d.get("diff"):
-                cand.append((d["diff"]["f"], "glide", 0.3, 2))
+                add(d["diff"]["f"], "tech_pulse", 2, 1.0, "reveal")
             if d.get("stamp"):
-                cand.append((d["stamp"]["f"], "pop", 0.36, 3))
+                add(d["stamp"]["f"], "stamp_slam", 3)
                 impacts.append(d["stamp"]["f"])
             if d.get("slam"):  # P4 reverse：到站先砸
-                cand.append((d["slam"]["f"], "pop", 0.4, 4))
+                add(d["slam"]["f"], "stamp_slam", 4)
                 impacts.append(d["slam"]["f"])
-            for sh in d.get("solo") or []:  # P4 solo：每次切子画面一记短促 tick
-                cand.append((sh["f"], "tick", 0.3, 1))
             if d.get("push"):
-                cand.append((d["push"]["at"], "glide", 0.22, 2))
+                add(d["push"]["at"], "whoosh_deep", 2, 0.5)
             for m in d.get("marks") or []:
-                cand.append((m["f"], "tick", 0.26, 1))
-            if s["prim"] == "burst":
-                cand += [(d["boom"], "pop", 0.38, 4), (d["gather"], "swoosh", 0.3, 3), (d["gather"] + SPEC["burst"]["gatherDur"], "pop", 0.34, 3)]
+                add(m["f"], "marker_wipe", 1)
+            if prim == "burst":
+                add(d["boom"], "burst_boom", 4)
+                add(d["gather"], "whoosh_deep", 3)
+                add(d["gather"] + SPEC["burst"]["gatherDur"], "burst_boom", 3, 0.7)
                 impacts += [d["boom"], d["gather"] + SPEC["burst"]["gatherDur"]]
         cd = SPEC["sfx"]["cooldown"]
         acc = []
-        for f, n, v, pr in sorted(cand, key=lambda x: (-x[3], x[0])):
-            if all(abs(f - a["f"]) >= cd for a in acc):
-                acc.append({"f": int(f), "name": n, "volume": v})
+        for f, slot, pr, w, v in sorted(cand, key=lambda x: (-x[2], x[0])):
+            if all(abs(f - x["f"]) >= cd for x in acc):
+                e = {"f": int(f), "slot": slot}
+                if w != 1.0:
+                    e["w"] = w
+                if v:
+                    e["v"] = v
+                acc.append(e)
         return sorted(set(impacts)), sorted(acc, key=lambda x: x["f"])
 
     def gates(self, plan, pre):
@@ -2067,6 +2327,215 @@ class Compiler:
             "shots": cls,
         }
 
+    # ── P5-B：真人出镜三态胶囊（仅 work/<期号>/myvideo.mp4 存在时激活） ──
+    def presenter_proxy(self):
+        """整段静音代理：30fps CFR + 15 帧 GOP（原片 GOP 150，分块渲染随机跳帧会慢且有解码误差）；缓存按 mtime"""
+        src, prox = self.ep / "myvideo.mp4", self.ep / "_v2_presenter.mp4"
+        if not prox.is_file() or prox.stat().st_size < 1000 or prox.stat().st_mtime < src.stat().st_mtime:
+            print(f"[v2_compile] 出镜代理：{src.name} → {prox.name}（静音 · {FPS}fps CFR · GOP 15）")
+            subprocess.run([FFMPEG_BIN, "-v", "error", "-y", "-i", str(src), "-an", "-r", str(FPS), "-vsync", "cfr", "-g", "15", "-keyint_min", "15", "-sc_threshold", "0",
+                            "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", str(prox)], check=True)
+        if self.stage:
+            dst = self.pub / "presenter.mp4"
+            self.pub.mkdir(parents=True, exist_ok=True)
+            if not dst.is_file() or dst.stat().st_size != prox.stat().st_size or dst.stat().st_mtime < prox.stat().st_mtime:
+                shutil.copy2(prox, dst)
+        return prox, f"_v2/{self.slug}/presenter.mp4"
+
+    def lipsync(self, prox, total):
+        """G-LIPSYNC（轻量）：主判据 = 原片 / 配音 / 时间轴时长差 ≤ 1 帧 + 代理 30fps CFR / GOP 15（绝对帧号同步，分块零累积漂移）；
+        辅判据 = 只抽前 lipsyncSampleSec 秒：口部暗区占比变化（张口度）× 配音 RMS 包络变化互相关估算偏移（弱相关只给 WARN；结果按文件指纹缓存）"""
+        PS = SPEC["presenter"]
+
+        def probe(p, entries, extra=()):
+            r = subprocess.run([FFPROBE_BIN, "-v", "error", *extra, "-show_entries", entries, "-of", "csv=p=0", str(p)], capture_output=True, text=True)
+            return [x for x in r.stdout.strip().splitlines() if x.strip()]
+        vd = float(probe(self.ep / "myvideo.mp4", "format=duration")[0])
+        ad = float(probe(self.ep / "voiceover.wav", "format=duration")[0])
+        gd = total / FPS
+        dmax = max(abs(vd - ad), abs(vd - gd)) * FPS
+        info = {"durations": [round(vd, 3), round(ad, 3), round(gd, 3)], "max_diff_f": round(dmax, 2)}
+        if dmax > 1.0 + 1e-6:
+            self.errors.append(f"G-LIPSYNC: myvideo {vd:.3f}s / voiceover {ad:.3f}s / 时间轴 {gd:.3f}s 相差 {dmax:.1f} 帧 > 1 帧")
+        rate = probe(prox, "stream=r_frame_rate", ("-select_streams", "v:0"))[0].split(",")[0]
+        kf = [float(x.split(",")[0]) for x in probe(prox, "frame=pts_time", ("-select_streams", "v:0", "-skip_frame", "nokey", "-read_intervals", "%+3"))]
+        gops = sorted({round((b - a) * FPS) for a, b in zip(kf, kf[1:])})
+        info.update({"rate": rate, "gop": gops})
+        if rate != f"{FPS}/1" or gops != [15]:
+            self.errors.append(f"G-LIPSYNC: 出镜代理 {rate} · GOP {gops}（要求 {FPS}/1 CFR · GOP 15）")
+        side = self.ep / "_v2_presenter.json"
+        fp = hashlib.md5(json.dumps([prox.stat().st_size, int(prox.stat().st_mtime), (self.ep / "voiceover.wav").stat().st_size, PS["lipsyncSampleSec"], PS["mouthBox"], "mouth-delta-v2"]).encode()).hexdigest()[:12]
+        cache = json.loads(side.read_text(encoding="utf-8")) if side.is_file() else {}
+        if cache.get("fp") != fp:
+            import tempfile
+            import numpy as np
+            from PIL import Image
+            from v2_audio import read_wav
+            n_s = PS["lipsyncSampleSec"]
+            with tempfile.TemporaryDirectory(prefix="v2lip_") as td:
+                subprocess.run([FFMPEG_BIN, "-v", "error", "-t", str(n_s), "-i", str(prox), "-an", "-vf", "scale=320:180", str(Path(td) / "%05d.png")], check=True)
+                fr = [np.asarray(Image.open(q).convert("L"), dtype=np.float64) for q in sorted(Path(td).glob("*.png"))]
+            (y0, y1), (x0, x1) = PS["mouthBox"]  # 口部区域（相对画面比例；口播视频人像居中）
+            face = [im[int(180 * y0):int(180 * y1), int(320 * x0):int(320 * x1)] for im in fr]
+            dark = np.array([(im < 70).mean() for im in face])  # 口腔暗区占比 ≈ 张口度
+            ev = np.abs(np.diff(np.concatenate([[dark[0]], dark])))  # 张口度变化（实测比整块帧差稳定）
+            vx, sr = read_wav(self.ep / "voiceover.wav")
+            hop = sr // FPS
+            m = vx[: len(ev) * hop].mean(1)
+            ea = np.sqrt((m[: len(m) // hop * hop].reshape(-1, hop) ** 2).mean(1))
+            ea = np.abs(np.diff(np.concatenate([[ea[0]], ea])))  # 配音包络变化（音节起落）
+            k = min(len(ev), len(ea))
+            sm = lambda v: np.convolve(v[:k], np.ones(3) / 3, mode="same")  # noqa: E731
+            a_, b_ = sm(ev), sm(ea)
+            a_, b_ = (a_ - a_.mean()) / (a_.std() + 1e-9), (b_ - b_.mean()) / (b_.std() + 1e-9)
+            rs = {}
+            for lag in range(-6, 7):
+                x1, y1 = (a_[: k - lag], b_[lag:]) if lag >= 0 else (a_[-lag:], b_[: k + lag])
+                rs[lag] = float(np.mean(x1 * y1))
+            best = max(rs, key=rs.get)
+            cache = {"fp": fp, "lag": best, "r": round(rs[best], 3), "r0": round(rs[0], 3), "frames": k}
+            side.write_text(json.dumps(cache), encoding="utf-8")
+        info.update({"lag": cache["lag"], "r": cache["r"], "r0": cache["r0"]})
+        if cache["r"] >= 0.3 and abs(cache["lag"]) > PS["lipsyncMaxLag"]:
+            self.errors.append(f"G-LIPSYNC: 前 {PS['lipsyncSampleSec']}s 口型互相关峰值在 {cache['lag']:+d} 帧（r={cache['r']}），超过 ±{PS['lipsyncMaxLag']} 帧")
+        elif cache["r"] < 0.3:
+            self.warns.append(f"G-LIPSYNC: 前 {PS['lipsyncSampleSec']}s 口部张口度变化与配音包络变化弱相关（r={cache['r']} @ {cache['lag']:+d} 帧），仅作参考；主判据（时长 / CFR / GOP）{'通过' if dmax <= 1 else '未过'}")
+        self.lipsync_info = info
+
+    def build_presenter(self, plan, pre):
+        """三态语义路由（V9）+ 遮挡否决 + bubble 闪避 → plan.presenter = {src, ar, offset, segs:[{f, mode, pos a|b|hide, x?}]}"""
+        PS, A = SPEC["presenter"], self.A
+        AP = PS["aspects"][self.aspect]
+        st, total = plan["stations"], plan["durationInFrames"]
+        n = len(st)
+        prox, rel = self.presenter_proxy()
+        self.pres_log = []
+        prot = [protect_list(s, A, dodge=True) for s in st]
+        mid_n, mid_last = 0, None
+        segs = []
+        hard_k = [any(q[3] in HARD_KINDS for q in pr) for pr in prot]
+        # 每站胶囊段起点：默认过场开始 t0；上一站是证物 / 爆炸 / 挂件站时等过场结束 t1 再换形态（过场里上一站的证物全貌仍在画面）
+        seg_start = [0] + [s["t1"] if hard_k[k - 1] else s["t0"] for k, s in enumerate(st) if k]
+        seg_end = seg_start[1:] + [total]
+        for k, (s, p) in enumerate(zip(st, pre)):
+            tier = str((p["u"] or {}).get("tier") or p.get("tier") or "B").upper()
+            f_start = seg_start[k]
+            hard = [q for q in prot[k] if q[3] in HARD_KINDS]
+            if k == 0 or k == n - 1:
+                m = "hero"
+            elif tier == "C" and not hard and mid_n < PS["heroMidMax"] and (mid_last is None or (s["f0"] - mid_last) / FPS >= PS["heroMidCooldownSec"]):
+                m, mid_n, mid_last = "hero", mid_n + 1, s["f0"]
+            elif tier in ("B", "C"):
+                m = "split"
+            else:
+                m = "bubble"
+            if m == "hero" and hard:  # 红线 4：hero 只在证物 / 挂件 / 爆炸核心图露出全貌之前出现
+                lim = min(q[1] for q in hard) - PS["morph"] - 6
+                end = min(f_start + PS["heroOpenF"], lim)
+                if k == 0 and end - f_start >= 30:
+                    segs.append({"f": f_start, "mode": "hero", "pos": "a"})
+                    self.pres_log.append(f"{s['id']}: 首站是 {s['prim']}，hero 只占 {f_start}–{end}f 后让位 bubble")
+                    f_start = end
+                else:
+                    self.pres_log.append(f"{s['id']}: hero 会压住{hard[0][3]}全貌 → split / bubble")
+                m = "split" if tier in ("B", "C") else "bubble"
+            if m == "split":
+                sr_ = AP["split"]
+                worst, hard_hit = 0.0, False
+                for f in range(max(f_start, s["t1"]), s["f1"], 6):
+                    for rl, fa, fb, kind in prot[k]:
+                        if not (fa <= f < fb):
+                            continue
+                        R = screen_rect(st, k, rl, f, A)
+                        if not R or R[2] * R[3] <= 0:
+                            continue
+                        if kind in HARD_KINDS:
+                            hard_hit = hard_hit or pres_hit(sr_, R)
+                        else:
+                            worst = max(worst, overlap((sr_[0], sr_[1], sr_[2], sr_[3]), R) / (R[2] * R[3]))
+                if hard_hit or worst > PS["splitCoverMax"]:
+                    self.pres_log.append(f"{s['id']}: split {'压证物全貌' if hard_hit else f'遮标题/焦点 {worst:.0%}'} → bubble")
+                    m = "bubble"
+            if m != "bubble":
+                segs.append({"f": f_start, "mode": m, "pos": "a"})
+                continue
+            # bubble 闪避：逐 sampleStep 帧检测，阻挡前 lead 帧开始淡出、离开后 tail 帧再淡回；首选位 a → 备选位 b → 隐藏
+            L = seg_end[k] - f_start
+            bA, bB = [False] * L, [False] * L
+            ra, rb = AP["bubble"], AP.get("bubbleAlt")
+            for f in range(f_start, seg_end[k], PS["sampleStep"]):
+                Rs = [screen_rect(st, k, rl, f, A) for rl, fa, fb, _k in prot[k] if fa <= f < fb]
+                if k and f < s["t1"] + 4:  # 过场中上一站的内容仍在画面里，也要避让
+                    Rs += [screen_rect(st, k - 1, rl, f, A) for rl, fa, fb, _k in prot[k - 1] if fa <= f]
+                if k + 1 < n and f >= st[k + 1]["t0"]:  # 本段延续进下一站过场：下一站已入画的内容
+                    Rs += [screen_rect(st, k + 1, rl, f, A) for rl, fa, fb, _k in prot[k + 1] if fa <= f < fb]
+                hitA = any(pres_hit(ra, R, PS["dodgeMargin"]) for R in Rs)
+                hitB = (not rb) or any(pres_hit(rb, R, PS["dodgeMargin"]) for R in Rs)
+                for arr, hit in ((bA, hitA), (bB, hitB)):
+                    if hit:
+                        for q in range(max(0, f - f_start - PS["lead"]), min(L, f - f_start + PS["sampleStep"] + PS["tail"])):
+                            arr[q] = True
+            state = ["a" if not x else ("b" if not y else "hide") for x, y in zip(bA, bB)]
+            runs = []
+            for q, v in enumerate(state):
+                if runs and runs[-1][1] == v:
+                    runs[-1][2] = q + 1
+                else:
+                    runs.append([q, v, q + 1])
+            rank = {"a": 0, "b": 1, "hide": 2}
+            for _it in range(50):  # 去抖：短于 minSeg 的"较不安全"段并入更保守的邻段；较安全的短段原样保留（宁可多藏一会儿，绝不压内容）
+                hit = False
+                for j, (q0, v, q1) in enumerate(runs):
+                    nb = [runs[x][1] for x in (j - 1, j + 1) if 0 <= x < len(runs)]
+                    if q1 - q0 < PS["minSeg"] and nb and rank[max(nb, key=lambda z: rank[z])] > rank[v]:
+                        runs[j][1] = max(nb, key=lambda z: rank[z])
+                        hit = True
+                        break
+                merged = []
+                for r_ in runs:
+                    if merged and merged[-1][1] == r_[1]:
+                        merged[-1][2] = r_[2]
+                    else:
+                        merged.append(r_)
+                runs = merged
+                if not hit:
+                    break
+            for q0, v, _q1 in runs:
+                segs.append({"f": f_start + q0, "mode": "bubble", "pos": v})
+            if any(v != "a" for _q, v, _ in runs):
+                self.pres_log.append(f"{s['id']}: bubble 闪避 " + " → ".join(f"{v}@{f_start + q0}" for q0, v, _ in runs))
+        for k, s in enumerate(st):  # 进 / 出 证物 / 爆炸 / 挂件站的形变改淡变（形变路径可能扫过过场里同屏的证物全貌）
+            if k and (hard_k[k] or hard_k[k - 1]):
+                for sg in segs:
+                    if sg["f"] == seg_start[k]:
+                        sg["x"] = "fade"
+        out = []
+        for sg in sorted(segs, key=lambda q: q["f"]):
+            if sg["f"] >= total:
+                continue
+            if out and out[-1]["mode"] == sg["mode"] and out[-1]["pos"] == sg["pos"]:
+                continue
+            if out and out[-1]["f"] == sg["f"]:
+                out[-1] = sg
+            else:
+                out.append(sg)
+        ar = None
+        try:
+            r = subprocess.run([FFPROBE_BIN, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", str(prox)], capture_output=True, text=True)
+            w_, h_ = [int(v) for v in r.stdout.strip().split(",")[:2]]
+            ar = round(w_ / h_, 4)
+        except Exception:
+            pass
+        P = {"src": rel, "ar": ar, "offset": 0, "segs": out}
+        self.lipsync(prox, total)
+        return P
+
+    def pres_gates(self, plan):
+        bad, vis = presenter_violations(plan)
+        self.pres_vis = vis
+        for b in bad:
+            self.errors.append(f"G-PRES: {b}")
+
     def check_numbers(self, sid, slot, txt, T, explicit, src, expr):
         nums = T.nums
         for tok in NUM.findall(txt):
@@ -2118,6 +2587,9 @@ class Compiler:
             f"- 门禁：**{len(self.errors)} ERROR · {len(self.warns)} WARN**",
             f"- P4 节奏（全片时长）：{getattr(self, 'p4', {}).get('rhythm')} · 可轮换原语内：{getattr(self, 'p4', {}).get('rhythm_flex')}",
             f"- P4 过场：{getattr(self, 'p4', {}).get('trans')} · 子镜头景别计数：{getattr(self, 'p4', {}).get('shots')}",
+            f"- P5 音效槽位：{dict(sorted({e['slot']: sum(1 for x in plan['sfx'] if x['slot'] == e['slot']) for e in plan['sfx']}.items()))}",
+            (f"- P5 出镜：{len(plan['presenter']['segs'])} 段 · 可见时长 {self.pres_vis} · G-LIPSYNC {self.lipsync_info}" if plan.get("presenter") else "- P5 出镜：未激活（无 myvideo.mp4）"),
+            *[f"  - {x}" for x in (self.pres_log if plan.get("presenter") else [])],
             "",
             *rows,
             "",
@@ -2146,8 +2618,9 @@ def main():
     ap.add_argument("--out", default=None, help="默认 work/<期号>/v2_plan.json")
     ap.add_argument("--strict", action="store_true", help="有 ERROR 时退出码 1")
     ap.add_argument("--no-stage", action="store_true", help="不把图片暂存进 studio/public/_v2/")
+    ap.add_argument("--no-presenter", action="store_true", help="即使有 myvideo.mp4 也不挂真人出镜胶囊")
     a = ap.parse_args()
-    c = Compiler(a.episode, a.aspect, a.world, stage=not a.no_stage)
+    c = Compiler(a.episode, a.aspect, a.world, stage=not a.no_stage, presenter=not a.no_presenter)
     plan, pre = c.compile()
     out = Path(a.out) if a.out else c.ep / "v2_plan.json"
     if not out.is_absolute():

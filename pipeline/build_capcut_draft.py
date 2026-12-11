@@ -14,8 +14,9 @@
    ① Motion_Video (+ Brand_Watermark)：无缝闭合切片 + 可选片头/片尾/品牌水印
    ② Editable_Subtitles：直接由 .srt 生成单行高对比原生字幕 + 每行最多 1 处带单位金额/比例 1.15x 克制高亮
    ③ Voiceover_Audio：主配音轨（无音频时支持自动合成基准静音 WAV 以供测试）
-   ④ UI_SFX_Audio：按切点相对挂载 assets/sfx/ 电影级微拟音（-24dB，带防重叠间隔门控）
-   ⑤ BGM_Ambient_Audio：自动扫描 assets/bgm/ 循环铺满正片（-24dB 压音）
+   ④ UI_SFX_Audio：按切点相对挂载 assets/sfx/lib/ 真实短音效（P5：槽位映射见 assets/sfx/sfx_map.json；V2 句级音效重叠时分到 UI_SFX_Audio_2/_3）
+   ⑤ BGM_Ambient_Audio：P5 三级选曲（当期 *bgm* → assets/bgm/<频道>/ → assets/bgm/BGM.mp3，v2.bgm=false / --no-bgm 关闭）；
+   V2 挂离线压音成品 _v2_bgm_ducked.wav（0dB 直挂，不写关键帧），V5 仍 -24dB 循环铺底
 """
 
 import argparse
@@ -522,6 +523,18 @@ def build_highlighted_subtitle_styles(
 
 
 def ensure_sfx_map() -> Dict[str, Path]:
+    # P5：优先用新音效库（assets/sfx/sfx_map.json → v5_roles，旧根目录廉价音效已移入 _legacy_backup/）
+    try:
+        from v2_audio import v5_sfx_map
+        lib_map = v5_sfx_map()
+    except Exception as e:  # noqa: BLE001
+        print(f"[build_capcut_draft] WARN: 新音效库不可用，回退旧逻辑：{e}")
+        lib_map = None
+    if lib_map:
+        any_sfx = next(iter(lib_map.values()))
+        for n in ["pop", "swoosh", "chime", "nd_sub_whoosh", "nd_soft_tick", "nd_card_glide", "nd_glass_chime"]:
+            lib_map.setdefault(n, any_sfx)
+        return lib_map
     sfx_dir = ROOT_DIR / "assets" / "sfx"
     sfx_dir.mkdir(parents=True, exist_ok=True)
     names = ["pop", "swoosh", "chime", "nd_sub_whoosh", "nd_soft_tick", "nd_card_glide", "nd_glass_chime"]
@@ -550,7 +563,7 @@ def ensure_sfx_map() -> Dict[str, Path]:
     return out
 
 
-def scan_brand_and_bgm(episode_dir: Path) -> Dict[str, Optional[Path]]:
+def scan_brand_and_bgm(episode_dir: Path, no_bgm: bool = False) -> Dict[str, Optional[Path]]:
     brand_dir = ROOT_DIR / "assets" / "brand"
     bgm_dir = ROOT_DIR / "assets" / "bgm"
     intro_file: Optional[Path] = None
@@ -585,11 +598,18 @@ def scan_brand_and_bgm(episode_dir: Path) -> Dict[str, Optional[Path]]:
             if watermark_file is None and stem.startswith(("watermark", "logo", "badge")) and ext in {".png", ".webp", ".jpg"}:
                 watermark_file = p
 
-    if bgm_dir.is_dir():
-        for p in sorted(bgm_dir.iterdir()):
-            if p.is_file() and p.suffix.lower() in {".wav", ".mp3", ".m4a", ".flac"}:
-                bgm_file = p
-                break
+    # P5：三级选曲 + 一键开关（当期 *bgm* 音频，与 voiceover / myvideo 严格隔离 → assets/bgm/<频道>/ → assets/bgm/BGM.mp3）
+    try:
+        from v2_audio import select_bgm
+        bgm_file, why = select_bgm(episode_dir, no_bgm=no_bgm)
+        print(f"[build_capcut_draft] BGM：{bgm_file.name if bgm_file else '不挂'} · {why}")
+    except Exception as e:  # noqa: BLE001
+        print(f"[build_capcut_draft] WARN: BGM 选曲失败，回退扫描 assets/bgm/：{e}")
+        if bgm_dir.is_dir() and not no_bgm:
+            for p in sorted(bgm_dir.iterdir()):
+                if p.is_file() and p.suffix.lower() in {".wav", ".mp3", ".m4a", ".flac"}:
+                    bgm_file = p
+                    break
 
     return {"intro": intro_file, "outro": outro_file, "watermark": watermark_file, "bgm": bgm_file}
 
@@ -699,6 +719,8 @@ def assemble_capcut_draft(
     canvas: Optional[Tuple[int, int]] = None,
     sfx_events: Optional[List[Dict[str, Any]]] = None,
     sub_cfg: Optional[Dict[str, Any]] = None,
+    v2_bgm: Optional[Path] = None,
+    no_bgm: bool = False,
 ) -> List[Path]:
     """canvas / sfx_events / sub_cfg 仅 V2 引擎传入：画幅、句级音效（v2_compile 已按 1.0s 独立短冷却筛过）、
     字幕位置与字号；三者缺省时与 V5 产线逐字节一致。"""
@@ -724,7 +746,7 @@ def assemble_capcut_draft(
     sig = detect_local_capcut_signature(existing_dirs, exclude_draft_name=draft_name)
     draft_uuid = str(uuid.uuid4()).upper()
     sfx_map = ensure_sfx_map()
-    brand_bgm = scan_brand_and_bgm(episode_dir)
+    brand_bgm = scan_brand_and_bgm(episode_dir, no_bgm=no_bgm)
 
     role_sfx = {
         "opening": sfx_map["nd_glass_chime"],
@@ -838,21 +860,25 @@ def assemble_capcut_draft(
 
     body_end_us = video_cursor_us
 
-    # V2：句级音效（帧号来自 v2_plan.json，已在编译期按 1.0s 独立短冷却去重；这里再做一次同轨防重叠）
+    # V2：句级音效（P5：v2_plan.sfx 的材质槽位 → v2_audio.sfx_schedule 选文件 / 起点 = 事件帧 − hit_ms / 槽位增益 / 备选轮换 / 限频；
+    # 真实音效 0.3~1.5s，同轨放不下的分到 UI_SFX_Audio_2 / _3，不再丢弃）
     if sfx_events:
-        v2_sfx = {"tick": "nd_soft_tick", "glide": "nd_card_glide", "whoosh": "nd_sub_whoosh", "swoosh": "swoosh", "pop": "pop", "chime": "chime"}
-        last_end = -1
-        for ev in sorted(sfx_events, key=lambda e: e["f"]):
-            sp = sfx_map.get(v2_sfx.get(str(ev.get("name")), "nd_soft_tick"), sfx_map["nd_soft_tick"])
-            st_us = intro_offset_us + int(round(float(ev["f"]) / fps * 1_000_000))
-            du_us = max(50_000, int(round((get_audio_duration(sp) or 0.25) * 1_000_000)))
-            if st_us < last_end + 40_000 or st_us + du_us > body_end_us:
+        from v2_audio import AU, assign_lanes, sfx_schedule
+        lanes = {0: sfx_track}
+        placed = 0
+        for e in assign_lanes(sfx_schedule(sfx_events, fps), max_lanes=int(AU["sfx"]["maxLanes"])):
+            st_us = intro_offset_us + int(round(e["t"] * 1_000_000))
+            du_us = max(50_000, int(round(e["dur"] * 1_000_000)))
+            if st_us + du_us > body_end_us:
                 continue
+            if e["lane"] not in lanes:
+                lanes[e["lane"]] = script.append_track(draft.TrackSpec(draft.TrackType.audio, f"UI_SFX_Audio_{e['lane'] + 1}"))
             script.add_segment(
-                draft.AudioSegment(str(sp.resolve()), draft.Timerange(st_us, du_us), source_timerange=draft.Timerange(0, du_us), volume=float(ev.get("volume", 0.3))),
-                sfx_track,
+                draft.AudioSegment(str(Path(e["path"]).resolve()), draft.Timerange(st_us, du_us), source_timerange=draft.Timerange(0, du_us), volume=float(e["vol"])),
+                lanes[e["lane"]],
             )
-            last_end = st_us + du_us
+            placed += 1
+        print(f"[build_capcut_draft] V2 句级音效 {placed}/{len(sfx_events)} 个 · {len(lanes)} 条音效轨")
 
     if brand_bgm["outro"] is not None:
         v_outro_mat = draft.VideoMaterial(str(brand_bgm["outro"].resolve()))
@@ -879,8 +905,17 @@ def assemble_capcut_draft(
             watermark_track,
         )
 
-    # BGM 轨（-24dB 循环铺底）
-    if brand_bgm["bgm"] is not None:
+    # BGM 轨：V2 = 离线压音成品（EQ + 呼吸包络已烘焙，0dB 直挂、不写关键帧）；V5 = -24dB 循环铺底
+    if sfx_events is not None:
+        if v2_bgm is not None and Path(v2_bgm).is_file():
+            bgm_stop_us = body_end_us if brand_bgm["outro"] is not None else final_duration_us
+            seg_us = min(int(round((get_audio_duration(Path(v2_bgm)) or 0.0) * 1_000_000)), bgm_stop_us - intro_offset_us)
+            if seg_us >= 100_000:
+                script.add_segment(
+                    draft.AudioSegment(str(Path(v2_bgm).resolve()), draft.Timerange(intro_offset_us, seg_us), source_timerange=draft.Timerange(0, seg_us), volume=1.0),
+                    bgm_track,
+                )
+    elif brand_bgm["bgm"] is not None:
         bgm_path = brand_bgm["bgm"]
         bgm_src_dur_sec = max(1.0, get_audio_duration(bgm_path) or 30.0)
         bgm_src_dur_us = max(1_000_000, int(round(bgm_src_dur_sec * 1_000_000)))
@@ -1017,6 +1052,7 @@ def run_full_pipeline(
     engine: str = "v5",
     aspect: Optional[str] = None,
     world: Optional[str] = None,
+    no_bgm: bool = False,
 ) -> Dict[str, Any]:
     episode_dir = episode_dir.resolve()
     draft_name = draft_name or episode_dir.name
@@ -1040,9 +1076,19 @@ def run_full_pipeline(
         asp = spec["aspects"][v2_plan["aspect"]]
         clips = [{"resolved_video_path": c["path"], "duration": c["frames"] / 30.0, "role": ""} for c in manifest["chunks"]]
         audio_path = ensure_audio_wav(episode_dir, target_duration=float(grid_data["total_duration"]))
+        # P5-A：BGM 三级选曲 → 人声避让 EQ + 呼吸压音包络，离线烘焙成 _v2_bgm_ducked.wav（原配音 WAV 只读，绝不切割）
+        from v2_audio import render_bgm, select_bgm
+        bgm_src, why = select_bgm(episode_dir, no_bgm=no_bgm)
+        v2_bgm = None
+        if bgm_src is not None:
+            v2_bgm, meta = render_bgm(episode_dir, bgm_src, audio_path, v2_plan, grid_data)
+            print(f"[build_capcut_draft] BGM {bgm_src.name}（{why}）→ {v2_bgm.name} · 开场/停顿 {meta.get('lufs_lift')} · 讲解 {meta.get('lufs_speech')} · 冲击 {meta.get('lufs_impact')} LUFS")
+        else:
+            print(f"[build_capcut_draft] BGM 不挂：{why}")
         draft_paths = assemble_capcut_draft(
             episode_dir=episode_dir, draft_name=draft_name, audio_path=audio_path, grid_data=grid_data,
             plan=v2_plan, rendered_clips=clips, canvas=(asp["w"], asp["h"]), sfx_events=v2_plan.get("sfx") or [], sub_cfg=asp.get("sub"),
+            v2_bgm=v2_bgm, no_bgm=no_bgm,
         )
         return {"episode": episode_dir.name, "engine": "v2", "draft_paths": [str(p) for p in draft_paths], "chunks": len(clips), "total_duration": grid_data["total_duration"]}
 
@@ -1093,6 +1139,7 @@ def run_full_pipeline(
         grid_data=grid_data,
         plan=plan,
         rendered_clips=rendered_clips,
+        no_bgm=no_bgm,
     )
 
     return {
@@ -1118,6 +1165,7 @@ def main() -> None:
     parser.add_argument("--engine", default="v5", choices=["v5", "v2"], help="v2 = 叙事世界引擎（一期一世界，读 narrative.json，不用 episode_plan.json）")
     parser.add_argument("--aspect", default=None, choices=["16:9", "9:16", "3:4"], help="V2 画幅（缺省读 narrative.json → v2.aspect，再缺省 16:9）")
     parser.add_argument("--world", default=None, help="V2 世界主题: crimson / midnight / aurora / ember / graphite / lime / paper / porcelain / sand")
+    parser.add_argument("--no-bgm", action="store_true", help="P5：不挂 BGM 轨（也可在 narrative.json → v2.bgm 设 false / 指定文件名）")
     args = parser.parse_args()
 
     run_full_pipeline(
@@ -1133,6 +1181,7 @@ def main() -> None:
         engine=args.engine,
         aspect=args.aspect,
         world=args.world,
+        no_bgm=args.no_bgm,
     )
 
 

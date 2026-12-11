@@ -61,6 +61,7 @@
 顶层：`"v2": {"world": "crimson", "aspect": "9:16"}`
 - `world`：`crimson`（红黑调查）/ `midnight` / `aurora` / `ember` / `graphite` / `lime` / `paper` / `porcelain` / `sand`，一期只用一套。
 - `aspect`：`16:9` / `9:16` / `3:4`。
+- `bgm`（可选，缺省 = 自动选曲）：`false` 不挂 BGM；或写文件名（先找当期目录，再找 `assets/bgm/`）。自动规则：当期目录文件名含 `bgm` 的音频 → `assets/bgm/<频道>/` → `assets/bgm/BGM.mp3`。
 
 每个 unit 可加 `prim` 钦点原语（不写 = 自动推断，报告里标"推断"）：
 

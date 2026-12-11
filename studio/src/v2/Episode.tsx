@@ -14,6 +14,7 @@ import { Grain } from '../_fixtures/Polish';
 import SPEC from './v2_spec.json';
 import { AspectKey, AspectSpec, StationData, StationView } from './Prims';
 import { World, toneWorld, worldFromLook } from './theme';
+import { PresenterV2, V2Presenter } from './Presenter';
 import { clamp01, lerp, ramp, shake } from './world';
 
 export type V2Plan = {
@@ -27,6 +28,8 @@ export type V2Plan = {
   impacts: number[];
   wall?: string[][];
   gate?: boolean;
+  /** P5-B 真人出镜胶囊：仅本期有 myvideo.mp4 时编译器写入 */
+  presenter?: V2Presenter;
 };
 
 const CAM = Easing.bezier(0.62, -0.14, 0.24, 1);
@@ -250,6 +253,7 @@ export const V2Episode: React.FC<V2Plan> = (plan) => {
       {!gate ? <TransFx s={cur} k={cam.i} f={f} th={toneWorld(th, cur.tone)} /> : null}
       {!gate ? <AbsoluteFill style={{ pointerEvents: 'none', background: `radial-gradient(ellipse 80% 70% at 50% 45%, rgba(0,0,0,0) 55%, ${th.dark ? 'rgba(0,0,0,0.5)' : th.shadow} 100%)` }} /> : null}
       {!gate ? <Grain opacity={th.dark ? 0.05 : 0.035} /> : null}
+      {!gate && plan.presenter ? <PresenterV2 p={plan.presenter} aspect={plan.aspect} /> : null}
     </AbsoluteFill>
   );
 };

@@ -192,3 +192,15 @@
 - **720p 根因**：分块渲染本来就是 1920×1080，成片 720p 来自剪映导出设置——导出选 1080p；G-FONT 会拦截。
 - **默认即 P4**：景别 / 过场 / 节奏 / 色温全部无开关、无额外参数，`v2_compile.py --episode <期号> --strict` 产出 `primsV: 4` 计划；`build_capcut_draft.py --engine v2` 原样调用。旧 plan（无 `trans` / `rhythm` / `cut` 字段）前端照旧兼容。
 - 交验记录：`work/1208_复盘 -V2/p4_review/`（四版门禁 JSON、`sheet1_p4.jpg`、30~50s 新旧 A/B 动态片）。
+
+
+### V2.5 P5（2026-12-09）：真实拟音 + BGM 呼吸压音（P5-A）＋ 真人出镜三态胶囊（P5-B）
+- **音效库**：`python pipeline/v2_audio.py --build-lib` —— `assets/sfx/短效音/*.wav`（原件保留）裁首尾静音 → -18 LUFS → 真峰值 ≤ -3 dBTP（只降增益不限幅）→ `assets/sfx/lib/`；`164.wav` 真实噪声段派生 `paper_flip_a/b`、`marker_wipe_a/b`（库里无真实纸面 / 笔尖摩擦素材，日后可直接替换）；`1082.wav`（1kHz 纯正弦测试音）不绑定。旧根目录 `chime / nd_card_glide / nd_glass_chime` → `assets/sfx/_legacy_backup/`，`BGM.mp3` → `assets/bgm/`。
+- **`assets/sfx/sfx_map.json`（可手改）**：8 槽位 `whoosh_deep / paper_flip / mech_tick / stamp_slam / marker_wipe / tech_pulse / flash_snap / burst_boom` → 主选 + 备选 + 变体（`stamp_slam.light`=766 清单章、`tech_pulse.reveal`=2039 末节点、`flash_snap.shine`=871）+ `gain_db`（-6~-12，叠在 -18 LUFS 上）+ `hit_ms`（峰值位置，触发 = 事件帧 − hit_ms）+ 派生来源；同文件 4s 内换备选，`flash_snap` 4s 限频（超频降级为 -6dB mech_tick）；`v5_roles` 给 V5 产线用。重建库时保留已有 `slots`。
+- **编译器 `events()`**：只发 `{f, slot, v?, w?}`（不再写文件名 / 音量）；草稿侧 `v2_audio.sfx_schedule` 决定文件与电平，重叠音效分到 `UI_SFX_Audio_2/_3`（不再丢弃）。旧 plan 的 `name` 事件按 LEGACY 表映射。
+- **BGM 选曲 + 开关**：当期根目录文件名含 `bgm` 的音频（排除 `voiceover* / myvideo* / _v2_*`）→ `assets/bgm/<频道>/`（stock / customs / quant，取 `narrative.profile` 或期号关键词）→ `assets/bgm/BGM.mp3`；`narrative.json → v2.bgm = false / 文件名`，`build_capcut_draft.py --no-bgm` 最高优先级。V5 产线同用选曲与开关（仍 -24dB 循环）。
+- **BGM 压音成品** `work/<期号>/_v2_bgm_ducked.wav`（指纹缓存；剪映 0dB 直挂，不写关键帧）：1~3kHz -5dB 人声避让 EQ → 床 -16 LUFS / -1.5 dBTP → 2s 等功率交叉循环 → 包络（相对床）开场 5s 与停顿 -12dB、讲解 -17dB、impacts 前 0.3s~后 0.8s -23dB 再 0.5s 回升，0.8s 淡入 / 1.5s 淡出；停顿 = 字幕间隙 ∪ 配音 < -45 dBFS，均 > 0.35s；乐曲自身强弱段按 3s 短时响度 ±3dB 补偿 → 实测绝对电平：开场/停顿 ≈ -28、讲解 ≈ -33、冲击 ≈ -39 LUFS（配音约 -20）。`python pipeline/v2_audio.py --bgm --episode <期号>` 单独生成并打印实测。
+- **真人出镜**：仅 `work/<期号>/myvideo.mp4` 存在时 `v2_compile` 写 `plan.presenter`（`--no-presenter` 可关），无出镜期 plan 零变化；整段静音代理 `_v2_presenter.mp4`（30fps CFR / GOP 15，暂存 `public/_v2/<slug>/presenter.mp4`），`Episode.tsx → PresenterV2`（`Presenter.tsx`）作为世界摄影机之外的顶层覆层，`gate:true` 隐藏；帧号 = 合成绝对帧号 + offset，分块零累积漂移。
+- **三态路由**（V9 语义）：首 / 尾站与 C 级（中段 ≤2 次、间隔 ≥20s）hero、B 级 split、S/A 级 bubble；遮挡否决：hero 不上证物 / 爆炸 / 挂件全貌（首站是 burst 时 hero 只占聚拢前），split 压证物或遮标题 / 焦点（含 mood 压图标题）> 15% → bubble；bubble 碰证物 / 挂件 / 焦点 / solo 主体 / 砸屏 / 证物便签时提前 12 帧淡出，闪避到备选位（16:9 / 3:4 左下）或隐藏（9:16）；进 / 出证物站的形变改淡变，过场里两站同屏都避让。坐标见 `v2_spec.json → presenter.aspects`（9:16 全部右缘 ≤ 880，避开 x≥940 交互区与字幕带）。
+- **新门禁**：`G-PRES`（编译期 ERROR + frame_gate 行）—— 三态 rect 不出画 / 不压字幕带 / 不碰交互区，逐 2 帧可见胶囊不压证物 / 挂件 / 爆炸核心图全貌；`G-LIPSYNC`（编译期）—— 主判据 myvideo / voiceover / 时间轴时长差 ≤1 帧 + 代理 30fps CFR / GOP 15（ERROR），辅判据只抽前 10s 口部张口度变化 × 配音包络变化互相关（强相关且偏移 >1 帧才 ERROR，弱相关只 WARN，结果缓存 `_v2_presenter.json`）。`v2_render.py` 校验出镜代理已暂存。
+- **顺带修**：带挂件的站也能进 `solo`（挂件图作为独立满屏子画面插进最长空档，contain 零裁切、不做相机特写）→ 修复 1206 节奏连跑 ERROR；开场预告蒙太奇优先收纳未上屏素材（守 G-ASSET）；末子镜头空档量到下一站到站（修 G-BEAT 2.2s）；reverse 砸屏停留期不切别的子镜头、砸章过冲不出内容盒（9:16 巨型印章被裁）。
