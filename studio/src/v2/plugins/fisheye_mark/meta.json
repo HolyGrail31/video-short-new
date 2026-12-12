@@ -1,6 +1,6 @@
 {
   "id": "fisheye_mark",
-  "name_zh": "鱼眼凸起 + 荧光笔",
+  "name_zh": "鱼眼凸起 + 右键菜单",
   "tier": "narrative",
   "version": "1.1.0",
   "status": "beta",
@@ -9,7 +9,7 @@
     "evidence"
   ],
   "fallback_prim": "evidence",
-  "desc": "证物图先完整展示全貌，再按口播推镜到被点名的区域：球面凸起或柱面弧形拱起（auto：长条文字框用柱面、局部点位用球面）局部放大，边缘轻微光学色散 + 屏摄摩尔纹与暗角 + 荧光笔从左到右划重点；可选无白边直出、右键语义小菜单。",
+  "desc": "仅用于单一大图：先完整展示全貌，再球面凸起放大（有标注框同步划荧光笔），鼠标箭头点击后弹出真干货右键语义菜单；多图陈列自动交给内置证物透镜。",
   "scenes": [
     "K 线关键位",
     "公告 / 条款关键句",
@@ -18,16 +18,16 @@
   ],
   "assets": {
     "min_images": 1,
-    "max_images": 3,
-    "needs": "evidence 站第 1 张图 + narrative.marks（荧光笔框 + 口播 cue）；没有 marks 的证物站不上"
+    "max_images": 1,
+    "needs": "仅限单一大图（同主体 Logo 自动挂角标；多图段落留给内置证物透镜）"
   },
   "duration": {
     "min_sec": 3.5,
     "max_sec": 14
   },
   "freq": {
-    "maxPer": 6,
-    "cooldownSec": 12
+    "maxPer": 8,
+    "cooldownSec": 6
   },
   "aspects": {
     "16:9": "标题下方整图 contain 零裁切；推镜在图框内完成，菜单向右弹出",
@@ -51,17 +51,12 @@
   "opts": {
     "menu": {
       "type": "bool",
-      "default": false,
+      "default": true,
       "label": "右键语义菜单"
-    },
-    "lens_shape": {
-      "type": "text",
-      "default": "auto",
-      "label": "拱起形态 auto / sphere / cylinder"
     },
     "frameless": {
       "type": "bool",
-      "default": false,
+      "default": true,
       "label": "无白边直出"
     }
   },

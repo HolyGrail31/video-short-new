@@ -245,7 +245,7 @@ export const V2Episode: React.FC<V2Plan> = (plan) => {
         {live.map((s) => (
           <React.Fragment key={s.id}>
             <StationView s={s} th={th} A={A} pluginBody={pluginBody(s)} />
-            {!gate && !(s.prim === 'mood' && s.d?.img?.bleed) ? <Pin s={s} th={toneWorld(th, s.tone)} /> : null}
+            {!gate && !(s.prim === 'mood' && s.d?.img?.bleed) && !['card_eruption', 'info_ocean_corridor'].includes(s.plugin?.id || '') ? <Pin s={s} th={toneWorld(th, s.tone)} /> : null}
           </React.Fragment>
         ))}
       </div>

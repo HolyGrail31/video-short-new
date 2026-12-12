@@ -68,27 +68,27 @@ class Plugin(BasePlugin):
     def eligible(self, c: SegCtx):
         if not c.imgs or c.dur_sec < 4.0:
             return None
-        # P6-A 审计：本插件的画面语义是「刷屏 / 泛滥 / 一窝蜂」（手机搜索框 + 信息流卡片海 → 统一印章）。
-        # 没有命中这类口播关键词时，自动 / 点菜调度一律不上（例：「这四家叫四大金刚」是逐个点名，不是刷屏），只有钉段才上；
-        # evidence 站（证物要先看全貌）同样只接受钉段。
         corpus0 = f"{c.title or ''} {c.kicker or ''} {c.sub or ''} {c.text or ''}"
         hit = any(kw in corpus0 for kw in _ERUPTION_KEYWORDS)
-        if c.by != "pin" and (not hit or c.prim != "burst"):
-            return None
+        if c.by == "auto":
+            if not hit or c.prim != "burst":
+                return None
+        elif c.by == "pick":
+            if c.prim == "evidence":
+                if c.d.get("marks") or any(isinstance(im.get("badge"), dict) for im in (c.d.get("imgs") or [])):
+                    return None
+            elif c.prim != "burst":
+                return None
 
-        score = 0.62 if c.prim == "burst" else 0.48
+        score = (0.86 if c.by == "pick" else 0.68) if c.prim == "burst" else 0.60
         if len(c.imgs) >= 3:
-            score += 0.18
-        elif len(c.imgs) >= 2:
-            score += 0.08
-
-        if c.tier in ("S", "A"):
             score += 0.12
-
-        corpus = f"{c.title or ''} {c.kicker or ''} {c.sub or ''} {c.text or ''}"
-        if any(kw in corpus for kw in _ERUPTION_KEYWORDS):
-            score += 0.18
-
+        elif len(c.imgs) >= 2:
+            score += 0.06
+        if c.tier in ("S", "A"):
+            score += 0.06
+        if hit:
+            score += 0.12
         if score < 0.55:
             return None
         return min(0.98, round(score, 3))
@@ -190,3 +190,16 @@ class Plugin(BasePlugin):
 
     def impacts(self, d, c: SegCtx):
         return []  # 插件内部已有爆发回弹镜头（boomRecoil）；再叠世界震屏 = 双重抖动，卡面文字抖成虚影
+
+    def exposure(self, d, c: SegCtx):
+        do_flip = c.opts.get("flip", True)
+        end_core = min(c.f1, d["flipAt"] + 8) if do_flip else c.f1
+        end_card = min(c.f1, d["flipAt"] + 12) if do_flip else c.f1
+        core = d.get("core", 0)
+        out = []
+        for i, im in enumerate(d.get("imgs") or []):
+            f0 = d["litAt"] if i == core else d["eruptAt"] + 6
+            f1 = end_core if i == core else end_card
+            if f1 > f0:
+                out.append([im["src"], int(f0), int(f1)])
+        return out

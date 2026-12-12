@@ -8,6 +8,7 @@ import SPEC from './v2_spec.json';
 import { World, toneWorld } from './theme';
 import { Lens, LensState } from './Lens';
 import { Drift, driftAllowed, driftQuiet } from './plugins/_core/drift';
+import { hash01 } from './plugins/_core/hash';
 import { Badge, V2Badge, V2Spot, capRect, gridRects, justifyRects, spotAt, spotOrigin, spotStyle } from './media';
 import { Rect, clamp01, grow, lerp, pop, ramp, rollText, slam } from './world';
 
@@ -156,6 +157,40 @@ const Card: React.FC<{ th: World; r: Rect; style?: React.CSSProperties; children
     {children}
   </div>
 );
+
+/** 常规静态看图立体悬浮呼吸（纯 f(frame)：落定后淡入轻微 3D 浮摆 + 表面流动微光；推镜期平滑归零；9:16 靠交互区自动锁宽不越界） */
+const smooth01 = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+const FloatCard: React.FC<{
+  f: number; seed: string; start: number; A: AspectSpec; rect: Rect; th: World;
+  quiet?: [number, number][]; gain?: number; radius?: number; style?: React.CSSProperties; children?: React.ReactNode;
+}> = ({ f, seed, start, A, rect, th, quiet, gain = 1, radius = 6, style, children }) => {
+  let env = smooth01((f - start) / 12);
+  for (const [a, b] of quiet || []) {
+    env *= 1 - smooth01((f - (a - 8)) / 8) * (1 - smooth01((f - b) / 8));
+  }
+  if (env < 0.001) return <div style={style}>{children}</div>;
+  const nearZone = !!A.zone && A.safe.x + PAD + rect.x + rect.w > A.zone.x - SPEC.shot.zoneMargin - 16;
+  const dt = Math.max(0, f - start);
+  const g = env * gain;
+  const t1 = 88 + 26 * hash01(seed, 't1', 0);
+  const t2 = 96 + 28 * hash01(seed, 't2', 0);
+  const t3 = 82 + 24 * hash01(seed, 't3', 0);
+  const p1 = hash01(seed, 'p1', 0) * Math.PI * 2;
+  const p2 = hash01(seed, 'p2', 0) * Math.PI * 2;
+  const p3 = hash01(seed, 'p3', 0) * Math.PI * 2;
+  const rx = 3.8 * g * Math.sin((2 * Math.PI * dt) / t1 + p1);
+  const ry = (nearZone ? 3.0 : 4.8) * g * Math.sin((2 * Math.PI * dt) / t2 + p2);
+  const rz = 0.85 * g * Math.sin((2 * Math.PI * dt) / t3 + p1);
+  const ty = 9.0 * g * Math.sin((2 * Math.PI * dt) / t3 + p3);
+  const sc = nearZone ? 0.992 : 1 + 0.016 * g * (0.5 + 0.5 * Math.sin((2 * Math.PI * dt) / t1 + p3));
+  const sheen = 0.5 + 0.5 * Math.sin((2 * Math.PI * dt) / t2 + p1);
+  return (
+    <div style={{ ...style, transform: `perspective(1100px) translate3d(0, ${ty.toFixed(2)}px, 0) rotateX(${rx.toFixed(3)}deg) rotateY(${ry.toFixed(3)}deg) rotateZ(${rz.toFixed(3)}deg) scale(${sc.toFixed(4)})`, transformOrigin: '50% 50%', willChange: 'transform' }}>
+      {children}
+      <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', borderRadius: radius, background: `linear-gradient(${(110 + 38 * sheen).toFixed(1)}deg, rgba(0,0,0,0) 32%, ${th.ink} 50%, rgba(0,0,0,0) 68%)`, opacity: (th.dark ? 0.14 : 0.22) * g * sheen, mixBlendMode: 'soft-light' }} />
+    </div>
+  );
+};
 
 // ───────────── P2 实物镜头公共件 ─────────────
 /** 确定性微摆（呼吸），纯 frame 函数 */
@@ -695,15 +730,17 @@ const Mood: React.FC<P> = (p) => {
       </div>
     );
   }
-  // 图框 = 原图比例（contain 进内容盒）：整框随段落轻微放大，不在框内裁切（红线 4）
+  // 图框 = 原图比例（contain 进内容盒）：整框随段落轻微放大 + 立体悬浮呼吸，不在框内裁切（红线 4）
   const fr = containIn({ x: 0, y: 0, w, h }, img.size);
   const kb = 1 + 0.03 * life;
   return (
     <div style={{ position: 'absolute', inset: 0, fontFamily: th.sans }}>
-      <div style={{ position: 'absolute', left: fr.x, top: fr.y, width: fr.w, height: fr.h, borderRadius: 10, overflow: 'hidden', boxShadow: `0 30px 70px ${th.shadow}`, opacity: clamp01(k * 1.4), transform: `scale(${(lerp(0.94, 1, k) * kb).toFixed(4)})` }}>
-        <Img src={staticFile(img.src)} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }} />
-        <div style={{ position: 'absolute', inset: 0, background: scrim }} />
-      </div>
+      <FloatCard f={f} seed={`${s.id}:mood`} start={e + 14} A={A} rect={fr} th={th} gain={0.85} radius={10} style={{ position: 'absolute', left: fr.x, top: fr.y, width: fr.w, height: fr.h }}>
+        <div style={{ position: 'absolute', inset: 0, borderRadius: 10, overflow: 'hidden', boxShadow: `0 30px 70px ${th.shadow}`, opacity: clamp01(k * 1.4), transform: `scale(${(lerp(0.94, 1, k) * kb).toFixed(4)})` }}>
+          <Img src={staticFile(img.src)} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }} />
+          <div style={{ position: 'absolute', inset: 0, background: scrim }} />
+        </div>
+      </FloatCard>
       <Caption x={fr.x + 32} bottom={fr.y + fr.h - 28} tw={fr.w - 64} />
     </div>
   );
@@ -829,20 +866,36 @@ const Evidence: React.FC<P> = (p) => {
         const inner = capRect(containIn({ x: E.sheetPad, y: E.sheetPad, w: r.w - 2 * E.sheetPad, h: r.h - 2 * E.sheetPad }, img.size, portrait(A)), img.size, img.cap, portrait(A));
         const sheet = { x: r.x + inner.x - E.sheetPad, y: r.y + inner.y - E.sheetPad, w: inner.w + 2 * E.sheetPad, h: inner.h + 2 * E.sheetPad };
         const useLens = i === 0 && (s.d.marks || []).length > 0;
+        const landAt = at + ((E.enterBy as Record<string, number>)[variant] ?? 18);
+        const spotFoc = spots ? spotAt(f, spots, i).focus : 0;
         if (i === 0) firstBottom = r.y + inner.y + inner.h + E.sheetPad;
         return (
-          <div key={i} style={{ position: 'absolute', left: sheet.x, top: sheet.y, width: sheet.w, height: sheet.h, opacity: op, transform: tr, transformOrigin: origin, transformStyle: 'preserve-3d' }}>
-            <div style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden', ...(spots ? spotStyle(spotAt(f, spots, i), th, spotOrigin(sheet, area), sheet) : {}) }}>
-              <div style={{ position: 'absolute', inset: 0, background: th.paper, borderRadius: 6, boxShadow: `0 28px 60px ${th.shadow}`, border: `1px solid ${th.paperLine}` }} />
-              {useLens ? (
-                <LensImage s={s} img={img} r={{ x: E.sheetPad, y: E.sheetPad, w: inner.w, h: inner.h }} th={th} f={f} />
-              ) : (
-                <Img src={staticFile(img.src)} style={{ position: 'absolute', left: E.sheetPad, top: E.sheetPad, width: inner.w, height: inner.h, objectFit: 'contain' }} />
-              )}
-              {img.badge ? <Badge b={img.badge} f={f} th={th} x={E.sheetPad + SPEC.asset.badge.inset} y={E.sheetPad + SPEC.asset.badge.inset} hi={spots ? spotAt(f, spots, i).focus : 0} /> : null}
+          <FloatCard
+            key={i}
+            f={f}
+            seed={`${s.id}:ev:${i}`}
+            start={landAt}
+            A={A}
+            rect={sheet}
+            th={th}
+            quiet={i === 0 ? driftQuiet(s) : undefined}
+            gain={imgs.length >= 4 ? 0.72 : 1}
+            radius={6}
+            style={{ position: 'absolute', left: sheet.x, top: sheet.y, width: sheet.w, height: sheet.h, zIndex: spotFoc > 0.05 ? 4 : 1 }}
+          >
+            <div style={{ position: 'absolute', inset: 0, opacity: op, transform: tr, transformOrigin: origin, transformStyle: 'preserve-3d' }}>
+              <div style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden', ...(spots ? spotStyle(spotAt(f, spots, i), th, spotOrigin(sheet, area), sheet) : {}) }}>
+                <div style={{ position: 'absolute', inset: 0, background: th.paper, borderRadius: 6, boxShadow: `0 28px 60px ${th.shadow}`, border: `1px solid ${th.paperLine}` }} />
+                {useLens ? (
+                  <LensImage s={s} img={img} r={{ x: E.sheetPad, y: E.sheetPad, w: inner.w, h: inner.h }} th={th} f={f} />
+                ) : (
+                  <Img src={staticFile(img.src)} style={{ position: 'absolute', left: E.sheetPad, top: E.sheetPad, width: inner.w, height: inner.h, objectFit: 'contain' }} />
+                )}
+                {img.badge ? <Badge b={img.badge} f={f} th={th} x={E.sheetPad + SPEC.asset.badge.inset} y={E.sheetPad + SPEC.asset.badge.inset} hi={spotFoc} /> : null}
+              </div>
+              {variant === 'flip' && flipDeg > 90 ? <CardBack th={th} A={A} title={s.kicker || '证物'} w={sheet.w} h={sheet.h} /> : null}
             </div>
-            {variant === 'flip' && flipDeg > 90 ? <CardBack th={th} A={A} title={s.kicker || '证物'} w={sheet.w} h={sheet.h} /> : null}
-          </div>
+          </FloatCard>
         );
       })}
       <EvidenceNotes {...p} top={firstBottom + 36} />
@@ -1142,12 +1195,15 @@ const Solo: React.FC<P> = (p) => {
         <div style={{ ...nowrap, position: 'absolute', left: 30, top: 22, fontFamily: th.mono, fontSize: A.type.label, color: th.accent, letterSpacing: '0.22em' }}>{idx >= 0 ? `CUE ${idx + 1}/${n}` : s.kicker || 'CUE'}</div>
         {pic ? (() => {
           const r = soloImgRect(G, w, pic.size);
+          const boxR = { x: r.x - 10, y: r.y - 10, w: r.w + 20, h: r.h + 20 };
           return (
-            <div style={{ position: 'absolute', left: r.x - 10, top: r.y - 10, width: r.w + 20, height: r.h + 20, opacity: clamp01(k * 3), transform: `scale(${lerp(1.05, 1, k).toFixed(4)})` }}>
-              <div style={{ position: 'absolute', inset: 0, background: th.paper, borderRadius: 6, boxShadow: `0 24px 60px ${th.shadow}` }} />
-              <Img src={staticFile(pic.src)} style={{ position: 'absolute', left: 10, top: 10, width: r.w, height: r.h, objectFit: 'contain' }} />
-              {pic.badge ? <Badge b={pic.badge} f={f} th={th} x={10 + SPEC.asset.badge.inset} y={10 + SPEC.asset.badge.inset} /> : null}
-            </div>
+            <FloatCard f={f} seed={`${s.id}:solo:${idx}`} start={at + 8} A={A} rect={boxR} th={th} radius={6} style={{ position: 'absolute', left: boxR.x, top: boxR.y, width: boxR.w, height: boxR.h }}>
+              <div style={{ position: 'absolute', inset: 0, opacity: clamp01(k * 3), transform: `scale(${lerp(1.05, 1, k).toFixed(4)})` }}>
+                <div style={{ position: 'absolute', inset: 0, background: th.paper, borderRadius: 6, boxShadow: `0 24px 60px ${th.shadow}` }} />
+                <Img src={staticFile(pic.src)} style={{ position: 'absolute', left: 10, top: 10, width: r.w, height: r.h, objectFit: 'contain' }} />
+                {pic.badge ? <Badge b={pic.badge} f={f} th={th} x={10 + SPEC.asset.badge.inset} y={10 + SPEC.asset.badge.inset} /> : null}
+              </div>
+            </FloatCard>
           );
         })() : null}
         {!isImg ? <div style={{ position: 'absolute', left: 0, width: w, top: cy - bf * 0.62, textAlign: 'center', opacity: clamp01(k * 3), transform: `scale(${lerp(1.16, 1, k).toFixed(4)})` }}>
@@ -1209,11 +1265,14 @@ const Exhibit: React.FC<P> = ({ s, th, A, f }) => {
   ];
   const bump = evs.reduce((a, e) => a + (f >= e ? X.bump * Math.exp(-(f - e) / 5) : 0), 0);
   const land = A.w > A.h;
-  const ry = lerp(X.tilt[0], X.tilt[1], k) + (X.tilt[2] - X.tilt[1]) * life;
+  const exhEnv = smooth01((f - at - X.enter) / 20);
+  const exhBob = 4.5 * exhEnv * Math.sin((f - at - X.enter) / 28);
+  const exhTilt = 1.6 * exhEnv * Math.sin((f - at - X.enter) / 36);
+  const ry = lerp(X.tilt[0], X.tilt[1], k) + (X.tilt[2] - X.tilt[1]) * life + exhTilt;
   const sc = lerp(0.88, 1, k) * (1 + 0.03 * life) * (1 + bump);
   const sweep = ramp(f, at + 12, 30, Easing.inOut(Easing.cubic));
   return (
-    <div style={{ position: 'absolute', left: sheet.x, top: sheet.y, width: sheet.w, height: sheet.h, opacity: clamp01(k * 1.6), transform: `perspective(1600px) translate3d(${lerp(land ? r.w * 0.28 : 0, 0, k).toFixed(2)}px, ${lerp(land ? 0 : -r.h * 0.2, 0, k).toFixed(2)}px, 0) rotateY(${(land ? ry : 0).toFixed(3)}deg) rotateX(${(land ? 0 : -ry * 0.5).toFixed(3)}deg) rotateZ(${lerp(4, 0.8, k).toFixed(3)}deg) scale(${sc.toFixed(4)})`, transformOrigin: land ? '100% 50%' : '50% 0%' }}>
+    <div style={{ position: 'absolute', left: sheet.x, top: sheet.y, width: sheet.w, height: sheet.h, opacity: clamp01(k * 1.6), transform: `perspective(1600px) translate3d(${lerp(land ? r.w * 0.28 : 0, 0, k).toFixed(2)}px, ${(lerp(land ? 0 : -r.h * 0.2, 0, k) + exhBob).toFixed(2)}px, 0) rotateY(${(land ? ry : exhTilt * 0.6).toFixed(3)}deg) rotateX(${(land ? exhTilt * 0.8 : -ry * 0.5).toFixed(3)}deg) rotateZ(${lerp(4, 0.8, k).toFixed(3)}deg) scale(${sc.toFixed(4)})`, transformOrigin: land ? '100% 50%' : '50% 0%' }}>
       <div style={{ position: 'absolute', inset: 0, background: th.paper, borderRadius: 6, boxShadow: `0 34px 70px ${th.shadow}, 0 0 0 1px ${th.paperLine}` }} />
       <Img src={staticFile(img.src)} style={{ position: 'absolute', left: sp, top: sp, width: inner.w, height: inner.h, objectFit: 'contain' }} />
       {(img as V2Image).badge ? <Badge b={(img as V2Image).badge as V2Badge} f={f} th={th} x={sp + SPEC.asset.badge.inset} y={sp + SPEC.asset.badge.inset} /> : null}

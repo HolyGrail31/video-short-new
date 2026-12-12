@@ -10,6 +10,7 @@ import { hash01, hashRange, hashSigned } from '../_core/hash';
 import { fitDist } from '../_core/project';
 import { StationHead, containIn, headH } from '../../Prims';
 import type { World } from '../../theme';
+import SPEC from '../../v2_spec.json';
 import { clamp01, lerp } from '../../world';
 
 type ImgItem = {
@@ -590,6 +591,19 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
   const top = headH(A) + 16;
   const W = Math.max(64, box.w);
   const H = Math.max(64, box.h - top);
+  const bleedPad = 40;
+  const fullBleed = !gate;
+  const ox = A.safe.x + SPEC.pad;
+  const oy = A.safe.y + SPEC.pad;
+  const stageLeft = fullBleed ? -ox - bleedPad : 0;
+  const stageTop = fullBleed ? -oy - bleedPad : top;
+  const stageW = fullBleed ? A.w + bleedPad * 2 : W;
+  const stageH = fullBleed ? A.h + bleedPad * 2 : H;
+  const originX = fullBleed ? W * 0.5 - (stageLeft + stageW * 0.5) : 0;
+  const originY = fullBleed ? stageTop + stageH * 0.5 - (top + H * 0.5) : 0;
+  const inOp = s.f0 === 0 ? 1 : clamp01((f - s.t0) / Math.max(1, Math.min(10, s.t1 - s.t0)));
+  const outOp = 1 - clamp01((f - (s.f1 - 2)) / 8);
+  const stageOp = fullBleed ? inOp * outOp : 1;
 
   // 降级兜底：即使未跑 Python 模块，直接从 s.d 读取完整素材与时间
   const fallbackImgs: ImgItem[] = Array.isArray(s.d?.imgs) ? s.d.imgs : [];
@@ -672,6 +686,7 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
 
     // 根容器（统一承载主屏、爆卡矩阵与微呼吸漂移）
     const worldRoot = new THREE.Group();
+    worldRoot.position.set(originX, originY, 0);
     scene.add(worldRoot);
 
     // 1. 中心主屏设备（手机 / 平板）
@@ -729,7 +744,7 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
     deviceGroup.add(silMesh);
 
     // 2. 背景光晕与地面柔光倒影（gate 模式全关）
-    const floorY = -H * 0.54;
+    const floorY = fullBleed ? Math.min(-H * 0.54, -stageH * 0.44 - originY) : -H * 0.54;
     let haloMesh: THREE.Mesh | null = null;
     let haloMat: THREE.MeshBasicMaterial | null = null;
     let floorMesh: THREE.Mesh | null = null;
@@ -739,7 +754,7 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
 
     if (!gate) {
       const haloTex = trackTex(api.canvasTexture(makeRadialGlowCanvas(th, th.dark ? 0.42 : 0.2)));
-      const haloGeo = trackGeo(new THREE.PlaneGeometry(Math.max(W, H) * 1.15, Math.max(W, H) * 1.15));
+      const haloGeo = trackGeo(new THREE.PlaneGeometry(Math.max(stageW, stageH) * 1.15, Math.max(stageW, stageH) * 1.15));
       haloMat = trackMat(
         new THREE.MeshBasicMaterial({ map: haloTex, transparent: true, depthWrite: false })
       );
@@ -749,7 +764,7 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
 
       if (showFloor) {
         const floorTex = trackTex(api.canvasTexture(makeRadialGlowCanvas(th, th.dark ? 0.34 : 0.16)));
-        const floorGeo = trackGeo(new THREE.PlaneGeometry(W * 1.9, baseZ * 1.3));
+        const floorGeo = trackGeo(new THREE.PlaneGeometry(stageW * 1.9, baseZ * 1.3));
         floorMat = trackMat(
           new THREE.MeshBasicMaterial({ map: floorTex, transparent: true, depthWrite: false })
         );
@@ -783,11 +798,10 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
       trackTex(api.canvasTexture(makeUnifiedStampCanvas(th, stampHead, stampSub, i, false)))
     );
 
-    const cardH = Math.min(W, H) * (aspect === '9:16' ? 0.31 : 0.28);
+    const cardH = Math.min(W, H) * (aspect === '9:16' ? 0.34 : 0.30);
     const cardW = cardH * 0.78;
     const cardGeo = trackGeo(new THREE.PlaneGeometry(cardW, cardH));
 
-    // 共享正背面材质（极低显存与 DrawCall 开销）
     const frameLightMat = trackMat(
       new THREE.MeshBasicMaterial({ map: frameLightTex, transparent: true, side: THREE.FrontSide })
     );
@@ -801,7 +815,9 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
       trackMat(new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.FrontSide }))
     );
 
-    const cardSpecs = buildCardSpecs(s.id, cardCount, imgs.length, W, H, baseZ);
+    const spreadW = fullBleed ? stageW * 1.06 : W;
+    const spreadH = fullBleed ? stageH * 0.92 : H;
+    const cardSpecs = buildCardSpecs(s.id, cardCount, imgs.length, spreadW, spreadH, baseZ);
 
     type CardNode = {
       spec: CardSpec;
@@ -895,8 +911,10 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
         const preApproach = lerp(0.97, 0.91, litU);
         const pullBackZ = lerp(preApproach, 1.48, pullU);
         const finalZ = lerp(pullBackZ, 1.28, holdU);
-        cam.position.set(0, lerp(0, H * 0.02, pullU), baseZ * finalZ);
-        cam.lookAt(0, 0, 0);
+        const camX = originX * (1 - 0.35 * pullU);
+        const camY = originY * (1 - 0.35 * pullU);
+        cam.position.set(camX, camY + lerp(0, H * 0.02, pullU), baseZ * finalZ);
+        cam.lookAt(camX, camY, 0);
 
         // 落定后的合规微呼吸漂移（自动受 _core/drift 上限与 9:16 交互区约束）
         const dr = driftAt(fr, {
@@ -1019,26 +1037,28 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
 
   return (
     <>
-      <StationHead s={s} th={th} A={A} f={f} />
       <div
         style={{
           position: 'absolute',
-          left: 0,
-          top,
-          width: W,
-          height: H,
+          left: stageLeft,
+          top: stageTop,
+          width: stageW,
+          height: stageH,
+          opacity: stageOp,
+          pointerEvents: 'none',
         }}
       >
         <GLStage
           id={`${s.id}:card_eruption`}
           f={f}
-          w={W}
-          h={H}
+          w={stageW}
+          h={stageH}
           three
           fonts={[`900 64px ${th.sans}`]}
           setup={setup}
         />
       </div>
+      <StationHead s={s} th={th} A={A} f={f} />
     </>
   );
 };

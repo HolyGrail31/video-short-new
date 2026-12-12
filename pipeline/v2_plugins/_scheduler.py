@@ -340,12 +340,14 @@ class Menu:
                     continue
                 sc = self.impls[pid].eligible(c) if pid in self.impls else 0.5
                 if sc is None:
+                    if pk:
+                        self.rejects.append(f"{st['id']} {pid}：本段内容或素材条件不满足")
                     continue
                 sc = float(sc) + (PT["menu"]["pickBonus"] if pk else 0.0)
                 if sc < e.get("min_score", PT["menu"]["minScore"]):
                     continue
-                cands.append((TIER_RANK.get(e["tier"], 3), -sc, st["f0"], k, pid, c))
-        for _r, nsc, _f0, k, pid, c in sorted(cands, key=lambda x: x[:5]):
+                cands.append((0 if pk else 1, TIER_RANK.get(e["tier"], 3), -sc, st["f0"], k, pid, c))
+        for _pk, _r, nsc, _f0, k, pid, c in sorted(cands, key=lambda x: x[:6]):
             if stations[k].get("plugin"):
                 continue
             why = self._dyn_why(k, pid, self.ext[pid], stations, total)
@@ -356,7 +358,12 @@ class Menu:
                 self.pref_plugins[pid]["status"].append(f"上片 {stations[k]['id']}（{stations[k]['seg']}）")
         for pid, pk in self.pref_plugins.items():
             if not any(v[0] == pid for v in self.attached.values()):
-                pk["status"].append("未上片：没有满足 slots / 素材 / 时长 / 频控的站点（明细见报告「插件拒配」）")
+                e = self.ext.get(pid) or {}
+                zh = e.get("name_zh") or pid
+                whys = [r.split("：", 1)[1] for r in self.rejects if f" {pid}：" in r]
+                top_why = "；".join(list(dict.fromkeys(whys))[:2]) if whys else f"本期没有匹配段落（需要 {'/'.join(e.get('slots') or [])}）"
+                pk["status"].append(f"未上片：{top_why}")
+                self.c.warns.append(f"点菜提醒：你点了「{zh}({pid})」但本期未上片（{top_why}）")
 
     def annotate(self, plan):
         if any(s.get("plugin") for s in plan["stations"]):

@@ -2126,7 +2126,8 @@ class Compiler:
         d, prim = st["d"], st["prim"]
         ev_like = prim in ("evidence", "burst")
         bleed = prim == "mood" and (d.get("img") or {}).get("bleed")
-        fixed = ev_like or bleed  # 证物 / 爆炸 / 出血 mood：机位不平移（红线 4 / 交互区门禁按站点中心复算）
+        full_pl = (st.get("plugin") or {}).get("id") in ("card_eruption", "info_ocean_corridor")
+        fixed = ev_like or bleed or full_pl  # 证物 / 爆炸 / 出血 mood / 全屏 3D 插件：机位不平移
         solo = st.get("rhythm") == "solo" and bool(d.get("solo"))
         slam_ = d.get("slam") if st.get("rhythm") == "reverse" else None
         mf = A["minFont"]
@@ -2174,7 +2175,7 @@ class Compiler:
         def wide(f):
             """大景：0.72~0.85，且 ≤ M / jump（保证能跳回中景）；正文字号 × z ≥ minFont（label 层豁免）；L1 覆盖 ≥ coverW。
             到站大景另按过场下沉复核：上一站 / 本站正文在过场最低点也 ≥ minFont（page dip 0.14 / 甩镜 0.06）"""
-            if bleed or solo or (not land and prim == "evidence"):  # P5.1：solo 与竖屏证物按内容盒满屏，不拉大景缩水
+            if bleed or solo or full_pl or (not land and prim == "evidence"):  # P5.1：solo / 竖屏证物 / 全屏 3D 插件保持满屏，不拉大景缩水
                 return None
             lo = max(S["wide"][0], mf / stxt)
             if f == t1 and k:

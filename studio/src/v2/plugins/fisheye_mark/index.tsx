@@ -21,9 +21,7 @@ import type { World } from '../../theme';
 type Mark = { f: number; box: [number, number, number, number]; focus: [number, number] };
 /** 与 pipeline/v2_plugins/fisheye_mark.py build() 一一对应（坐标 = ctx.box 内像素；box / focus = 源图归一化，y 向下） */
 type D = {
-  /** P6-A：sphere 球面凸起 / cylinder 柱面弧形拱起（axis x = 沿水平方向弯，y = 沿垂直方向弯）；frameless = 无白边直出 */
-  shape?: 'sphere' | 'cylinder';
-  axis?: 'x' | 'y';
+  /** 无白边直出（默认 true，与有边框内置证物交替呈现） */
   frameless?: boolean;
   img: { src: string; size: [number, number]; dark: boolean; badge?: V2Badge };
   /** P6-A 点名聚光：i = 格序号（0 = 主图，1.. = sheets） */
@@ -106,9 +104,6 @@ uniform float uWipe[4];
 uniform float uAlpha[4];
 uniform vec3 uInk;
 uniform float uScreen;
-uniform vec2 uWr;
-uniform vec2 uAx;
-uniform float uShade;
 vec3 tap(vec2 s) {
   vec2 e = clamp(s, 0.0, 1.0);
   return texture(img, e).rgb * (1.0 - clamp(length(s - e) * 12.0, 0.0, 1.0));
@@ -116,9 +111,8 @@ vec3 tap(vec2 s) {
 void main() {
   vec2 d = uv - uCenter;
   d.x *= uAspect;
-  // 球面：uWr = uAx = (1,1)；柱面：只按弯曲方向的距离算 r²（uWr 一维），另一方向只轻微跟随（uAx 0.3）
-  float r2 = dot(d * d, uWr);
-  vec2 pd = d * (1.0 + uK * r2 * uAx) / uZoom;
+  float r2 = dot(d, d);
+  vec2 pd = d * (1.0 + uK * r2) / uZoom;
   pd.x /= uAspect;
   vec2 s = uFocus + pd;
   float ca = uCA * r2;
@@ -143,10 +137,6 @@ void main() {
   c *= 1.0 - uMoire * moire;
   vec2 q = (uv - 0.5) * vec2(uAspect, 1.0);
   c *= 1.0 - uVig * smoothstep(0.32, 1.1, length(q));
-  // 柱面受光：弯曲方向两侧渐暗、拱顶一条极淡高光带 → 读成凸向镜头的 3D 弧面（球面 uShade = 0）
-  float cy = sqrt(r2);
-  c *= 1.0 - uShade * smoothstep(0.08, 0.75, cy);
-  c += uShade * 0.35 * (1.0 - smoothstep(0.0, 0.1, abs(cy - 0.12)));
   c = clamp(c, 0.0, 1.0);
   o = vec4(c, 1.0);
 }`;
@@ -213,9 +203,9 @@ const setupGL = (d: D, th: World, gate: boolean, dw: number, dh: number) => asyn
       gl.uniform1f(U('uZoom'), 1 + ((d.push?.zoom ?? 1) - 1) * p);
       gl.uniform1f(U('uAspect'), dw / Math.max(1, dh));
       gl.uniform1f(U('uCA'), gate ? 0 : 0.045 * p);
-      gl.uniform1f(U('uMoire'), gate ? 0 : 0.2 * p);
+      gl.uniform1f(U('uMoire'), gate ? 0 : (th.dark ? 0.16 : 0.06) * p);
       gl.uniform1f(U('uMoireScale'), Math.max(300, dh * 1.35));
-      gl.uniform1f(U('uVig'), gate ? 0 : 0.55 * p);
+      gl.uniform1f(U('uVig'), gate ? 0 : (th.dark ? 0.40 : 0.10) * p);
       const n = Math.min(4, d.marks.length);
       gl.uniform1i(U('uN'), n);
       const box = new Float32Array(16);
@@ -231,11 +221,6 @@ const setupGL = (d: D, th: World, gate: boolean, dw: number, dh: number) => asyn
       gl.uniform1fv(U('uAlpha'), alpha);
       gl.uniform3f(U('uInk'), ink[0], ink[1], ink[2]);
       gl.uniform1f(U('uScreen'), screen);
-      const cyl = d.shape === 'cylinder';
-      const ax = d.axis === 'y' ? 1 : 0;
-      gl.uniform2f(U('uWr'), cyl ? (ax ? 0 : 1) : 1, cyl ? (ax ? 1 : 0) : 1);
-      gl.uniform2f(U('uAx'), cyl ? (ax ? 0.3 : 1) : 1, cyl ? (ax ? 1 : 0.3) : 1);
-      gl.uniform1f(U('uShade'), cyl && !gate ? 0.34 * p : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     dispose: () => {
@@ -255,28 +240,37 @@ const ContextMenu: React.FC<{ d: D; f: number; th: World; fs: number; px: number
   const k = pop(f, M.f, 14, 200);
   const out = d.push ? 1 - clamp01((f - d.push.release) / 10) : 1;
   const o = clamp01(k * 1.4) * out;
-  if (o <= 0.01) return null;
-  const ih = Math.round(fs * 1.7);
-  const pad = Math.round(fs * 0.7);
-  const mw = Math.round(Math.max(...M.items.map((t) => vlen(t))) * fs * 1.04 + pad * 2 + fs * 1.2);
+  const curIn = EO(clamp01((f - (M.f - 14)) / 10));
+  if (curIn <= 0.01 || out <= 0.01) return null;
+  const fsUse = Math.max(fs, 26);
+  const ih = Math.round(fsUse * 1.72);
+  const pad = Math.round(fsUse * 0.72);
+  const mw = Math.min(maxX - 24, Math.round(Math.max(...M.items.map((t) => vlen(t))) * fsUse * 1.06 + pad * 2 + fsUse * 1.2));
   const mh = ih * M.items.length + 12;
   const right = px + 26 + mw <= maxX - 8;
   const x = right ? px + 26 : Math.max(8, px - 26 - mw);
   const y = Math.max(8, Math.min(maxY - mh - 8, py - 8));
-  const cur = EO(clamp01((f - (M.f - 10)) / 10));
+  const clickT = clamp01((f - (M.f - 4)) / 6);
+  const clickSc = 1 - 0.18 * Math.sin(clickT * Math.PI);
+  const rip = clamp01((f - (M.f - 2)) / 14);
   return (
     <>
-      <svg style={{ position: 'absolute', left: px - 4 + (1 - cur) * 40, top: py - 2 + (1 - cur) * 30, opacity: clamp01(cur * 2) * out, overflow: 'visible' }} width={fs} height={fs * 1.4} viewBox="0 0 20 28">
+      {rip > 0 && rip < 1 ? (
+        <div style={{ position: 'absolute', left: px - 26 * rip, top: py - 26 * rip, width: 52 * rip, height: 52 * rip, borderRadius: '50%', border: `3px solid ${th.accent}`, opacity: (1 - rip) * 0.9 * out, pointerEvents: 'none' }} />
+      ) : null}
+      <svg style={{ position: 'absolute', left: px - 4 + (1 - curIn) * 56, top: py - 2 + (1 - curIn) * 42, opacity: clamp01(curIn * 2) * out, transform: `scale(${clickSc.toFixed(3)})`, transformOrigin: '2px 2px', overflow: 'visible', zIndex: 6 }} width={fsUse * 1.05} height={fsUse * 1.45} viewBox="0 0 20 28">
         <path d="M2 2 L2 22 L7.5 17 L11.5 26 L15 24.5 L11 15.8 L18 15.8 Z" fill={th.ink} stroke={th.bg0} strokeWidth={2} strokeLinejoin="round" />
       </svg>
-      <div style={{ position: 'absolute', left: x, top: y, width: mw, padding: '6px 0', background: th.card, border: `1px solid ${th.cardLine}`, borderRadius: 12, boxShadow: `0 18px 40px ${th.shadow}`, transform: `scale(${lerp(0.86, 1, k).toFixed(4)})`, transformOrigin: right ? '0 0' : '100% 0', opacity: o, fontFamily: th.sans }}>
-        {M.items.map((t, i) => (
-          <div key={i} style={{ height: ih, margin: '0 6px', padding: `0 ${pad}px`, borderRadius: 8, display: 'flex', alignItems: 'center', gap: fs * 0.5, fontSize: fs, fontWeight: i === M.hi ? 800 : 500, whiteSpace: 'nowrap', color: i === M.hi ? th.onAccent : th.ink, background: i === M.hi ? th.accent : 'transparent' }}>
-            <span style={{ width: fs * 0.42, height: fs * 0.42, borderRadius: fs, background: i === M.hi ? th.onAccent : th.inkDim, opacity: 0.8, flex: 'none' }} />
-            {t}
-          </div>
-        ))}
-      </div>
+      {o > 0.01 ? (
+        <div style={{ position: 'absolute', left: x, top: y, width: mw, padding: '6px 0', background: th.card, border: `1.5px solid ${th.accent}`, borderRadius: 12, boxShadow: `0 18px 40px ${th.shadow}`, transform: `scale(${lerp(0.84, 1, k).toFixed(4)})`, transformOrigin: right ? '0 0' : '100% 0', opacity: o, fontFamily: th.sans, zIndex: 5 }}>
+          {M.items.map((t, i) => (
+            <div key={i} style={{ height: ih, margin: '0 6px', padding: `0 ${pad}px`, borderRadius: 8, display: 'flex', alignItems: 'center', gap: fsUse * 0.48, fontSize: fsUse, fontWeight: i === M.hi ? 800 : 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: i === M.hi ? th.onAccent : th.ink, background: i === M.hi ? th.accent : 'transparent' }}>
+              <span style={{ width: fsUse * 0.38, height: fsUse * 0.38, borderRadius: fsUse, background: i === M.hi ? th.onAccent : th.accent, opacity: 0.85, flex: 'none' }} />
+              {t}
+            </div>
+          ))}
+        </div>
+      ) : null}
     </>
   );
 };

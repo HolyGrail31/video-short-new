@@ -5,9 +5,10 @@ import P0 from './card_eruption';
 import P1 from './colorize_reveal';
 import P2 from './dolly_illusion';
 import P3 from './fisheye_mark';
-import P4 from './prompt_typer';
-import P5 from './route_3d';
-import P6 from './ruler_progress';
+import P4 from './info_ocean_corridor';
+import P5 from './prompt_typer';
+import P6 from './route_3d';
+import P7 from './ruler_progress';
 
-export const PLUGINS: Record<string, V2PluginModule> = { card_eruption: P0, colorize_reveal: P1, dolly_illusion: P2, fisheye_mark: P3, prompt_typer: P4, route_3d: P5, ruler_progress: P6 };
-export const PLUGIN_STAGE: Record<string, 'content' | 'station'> = { card_eruption: 'content', colorize_reveal: 'content', dolly_illusion: 'content', fisheye_mark: 'content', prompt_typer: 'content', route_3d: 'content', ruler_progress: 'content' };
+export const PLUGINS: Record<string, V2PluginModule> = { card_eruption: P0, colorize_reveal: P1, dolly_illusion: P2, fisheye_mark: P3, info_ocean_corridor: P4, prompt_typer: P5, route_3d: P6, ruler_progress: P7 };
+export const PLUGIN_STAGE: Record<string, 'content' | 'station'> = { card_eruption: 'content', colorize_reveal: 'content', dolly_illusion: 'content', fisheye_mark: 'content', info_ocean_corridor: 'content', prompt_typer: 'content', route_3d: 'content', ruler_progress: 'content' };

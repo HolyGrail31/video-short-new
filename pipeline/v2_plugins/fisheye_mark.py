@@ -68,9 +68,15 @@ class Plugin(BasePlugin):
     ID = "fisheye_mark"
 
     def eligible(self, c: SegCtx):
-        if not c.d.get("imgs") or not c.d.get("marks"):
-            return None  # 鱼眼必须有被口播点名的框，否则就是普通证物
-        return 0.88 if c.tier in ("S", "A") else 0.72
+        imgs = c.d.get("imgs") or []
+        if not imgs:
+            return None
+        if len(imgs) != 1 and c.by != "pin":
+            return None  # 鱼眼+右键菜单只用于单一大图，2~6 格多图留给内置证物透镜（悬浮+黄笔+聚光）
+        has_marks = bool(c.d.get("marks"))
+        if has_marks:
+            return 0.88 if c.tier in ("S", "A") else 0.76
+        return 0.80 if c.tier in ("S", "A") else 0.70
 
     def _geom(self, c):
         """与内置 evidence 同版式：横屏单图 → 标题占左 25% 侧栏、图占右 75% 全高；其余 → 标题在上、图区在下；2~3 张按 sheet_rects 排布。
@@ -118,40 +124,59 @@ class Plugin(BasePlugin):
         marks = sorted(({"f": int(m["f"]), "box": [float(v) for v in m["box"]], "focus": [m["box"][0] + m["box"][2] / 2, m["box"][1] + m["box"][3] / 2]} for m in (c.d.get("marks") or [])[:4]), key=lambda m: m["f"])
         push = None
         rel = c.f1 - E["releaseBefore"]
-        if marks:  # 最后一个荧光笔落在回放窗口里时，回放顺延到它划完 + 18 帧（仍留 ≥ releaseDur 回到全貌）
+        if marks:
             rel = int(min(max(rel, marks[-1]["f"] + 30), c.f1 - E["releaseDur"] - 2))
             at = max(marks[0]["f"], full)
             if rel - at >= 24:
                 span = max(max(m["box"][2] for m in marks), max(m["box"][3] for m in marks))
                 push = {"at": int(at), "release": int(rel), "zoom": round(min(2.4, max(1.35, 0.45 / max(span, 1e-3))), 3), "k": 1.1}
+        else:
+            if rel - full >= 24:
+                at = full + 15 if rel - (full + 15) >= 42 else full
+                push = {"at": int(at), "release": int(rel), "zoom": 1.55, "k": 1.05}
         menu = None
-        if c.opts.get("menu") and marks:
+        if c.opts.get("menu", True) and len(sheets) == 1:
             ov = ((c.unit.get("plugin") or {}).get("fisheye_mark") or {}).get("menu")
             if isinstance(ov, list) and ov:
-                items = [str(x) for x in ov][:4]
+                items = [str(x).strip() for x in ov if str(x).strip()][:3]
             else:
-                items = [c.title] + [n.strip() for n in NUMS.findall(c.text)][:2] + ["加入观察"]
-            items = [t for t in dict.fromkeys(items) if t and 1 <= vlen(t) <= 6.2][:4]
-            at_ = max(push["at"] + 18, marks[0]["f"] + 12) if push else marks[0]["f"] + 12  # 推镜到位、第一个焦点划完后弹出
-            end_ = push["release"] if push else c.f1 - 8
-            if items and end_ - at_ >= 30:
+                title_s = (c.title or "").strip()
+                kicker_s = (c.kicker or "").strip()
+                cands = []
+                for nt in (c.d.get("notes") or []):
+                    lb = f"{nt.get('label', '')}{nt.get('value', '')}".strip()
+                    if lb:
+                        cands.append((0, lb))
+                if c.sub:
+                    cands.append((1, c.sub.strip()))
+                for seg_p in re.split(r"[，。！？、；：,:;!\?\s]+", c.text or ""):
+                    p_ = seg_p.strip()
+                    if len(p_) < 3:
+                        continue
+                    if p_ in (title_s, kicker_s, "证物") or (title_s and p_ in title_s):
+                        continue
+                    has_num = bool(NUMS.search(p_))
+                    if vlen(p_) > 8.5:
+                        m_ = NUMS.search(p_)
+                        if m_:
+                            lo = max(0, m_.start() - 3)
+                            p_ = p_[lo: lo + 8]
+                        else:
+                            p_ = p_[:8]
+                    cands.append((1 if has_num else 2, p_))
+                cands.sort(key=lambda x: x[0])
+                items = []
+                for _, t in cands:
+                    if t and t not in items and t != title_s and t != "证物" and 2 <= vlen(t) <= 9.0:
+                        items.append(t)
+                    if len(items) >= 3:
+                        break
+            at_ = (push["at"] + 16) if push else (marks[0]["f"] + 12 if marks else full + 8)
+            end_ = push["release"] if push else (c.f1 - 8)
+            if len(items) >= 2 and end_ - at_ >= 24:
                 menu = {"f": int(at_), "items": items, "hi": 0}
-        # P6-A 双拱起：lens_shape = sphere 球面凸起 / cylinder 柱面弧形拱起 / auto（默认：按站序号交替，偶数站球面、奇数站柱面）；
-        # 柱面轴向按主图比例：宽图（≥1.25:1）沿水平方向弯（竖轴柱面），其余沿垂直方向弯
-        shape = str(c.opts.get("lens_shape") or "auto").lower()
-        if shape not in ("sphere", "cylinder"):
-            # auto：首个荧光笔框是长条（文字条 / 一整行，像素宽高比 ≥ 3）→ 柱面拱起；局部点位 → 球面凸起；没有框时按站序号交替
-            if marks:
-                bw_, bh_ = marks[0]["box"][2] * img["size"][0], marks[0]["box"][3] * img["size"][1]
-                shape = "cylinder" if bw_ / max(1e-6, bh_) >= 3 else "sphere"
-            else:
-                shape = "sphere" if c.k % 2 == 0 else "cylinder"
-        iw_, ih_ = img["size"]
-        axis = "x" if iw_ / max(1, ih_) >= 1.25 else "y"
-        if push and shape == "cylinder":
-            push["k"] = 1.8  # 柱面只沿一个方向弯，同样的视觉拱起量需要更大的系数
         return {
-            "shape": shape, "axis": axis, "frameless": bool(c.opts.get("frameless", False)),
+            "frameless": bool(c.opts.get("frameless", True)),
             "img": dict({"src": img["src"], "size": img["size"], "dark": img["dark"]}, **({"badge": img["badge"]} if img.get("badge") else {})),
             **({"spot": self._spots} if self._spots else {}),
             "rect": img["rect"], "pad": sp, "sheets": sheets[1:], "side": side,

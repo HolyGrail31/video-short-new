@@ -727,7 +727,7 @@
   },
   {
    "id": "fisheye_mark",
-   "name_zh": "鱼眼凸起 + 荧光笔",
+   "name_zh": "鱼眼凸起 + 右键菜单",
    "tier": "narrative",
    "version": "1.1.0",
    "status": "beta",
@@ -736,7 +736,7 @@
     "evidence"
    ],
    "fallback_prim": "evidence",
-   "desc": "证物图先完整展示全貌，再按口播推镜到被点名的区域：球面凸起或柱面弧形拱起（auto：长条文字框用柱面、局部点位用球面）局部放大，边缘轻微光学色散 + 屏摄摩尔纹与暗角 + 荧光笔从左到右划重点；可选无白边直出、右键语义小菜单。",
+   "desc": "仅用于单一大图：先完整展示全貌，再球面凸起放大（有标注框同步划荧光笔），鼠标箭头点击后弹出真干货右键语义菜单；多图陈列自动交给内置证物透镜。",
    "scenes": [
     "K 线关键位",
     "公告 / 条款关键句",
@@ -745,16 +745,16 @@
    ],
    "assets": {
     "min_images": 1,
-    "max_images": 3,
-    "needs": "evidence 站第 1 张图 + narrative.marks（荧光笔框 + 口播 cue）；没有 marks 的证物站不上"
+    "max_images": 1,
+    "needs": "仅限单一大图（同主体 Logo 自动挂角标；多图段落留给内置证物透镜）"
    },
    "duration": {
     "min_sec": 3.5,
     "max_sec": 14
    },
    "freq": {
-    "maxPer": 6,
-    "cooldownSec": 12
+    "maxPer": 8,
+    "cooldownSec": 6
    },
    "aspects": {
     "16:9": "标题下方整图 contain 零裁切；推镜在图框内完成，菜单向右弹出",
@@ -778,17 +778,12 @@
    "opts": {
     "menu": {
      "type": "bool",
-     "default": false,
+     "default": true,
      "label": "右键语义菜单"
-    },
-    "lens_shape": {
-     "type": "text",
-     "default": "auto",
-     "label": "拱起形态 auto / sphere / cylinder"
     },
     "frameless": {
      "type": "bool",
-     "default": false,
+     "default": true,
      "label": "无白边直出"
     }
    },
@@ -797,6 +792,80 @@
    "builtin": false,
    "entry": "studio/src/v2/plugins/fisheye_mark/index.tsx",
    "compiler": "pipeline/v2_plugins/fisheye_mark.py"
+  },
+  {
+   "id": "info_ocean_corridor",
+   "name_zh": "3D 信息海洋走廊",
+   "tier": "spatial",
+   "version": "1.0.0",
+   "status": "beta",
+   "renderer": "webgl",
+   "slots": [
+    "flow",
+    "chapter"
+   ],
+   "fallback_prim": "flow",
+   "worlds": "all",
+   "stage": "content",
+   "rhythm_ok": [
+    "reveal",
+    "solo"
+   ],
+   "desc": "第一视角穿梭于沿纵深延展的立体信息海洋走廊，实现快穿、急刹转正慢看与弧线掠过下一站的沉浸式镜头演出。",
+   "scenes": [
+    "多步骤方法论与流程拆解",
+    "核心观点逐条深度展开",
+    "章节导览与要点总览",
+    "图文结合的知识图谱漫游"
+   ],
+   "assets": {
+    "min_images": 0,
+    "max_images": 6,
+    "needs": "可选配图，将无裁切嵌入前排重点信息卡并保证充足阅读露脸时长"
+   },
+   "duration": {
+    "min_sec": 4,
+    "max_sec": 14
+   },
+   "freq": {
+    "maxPer": 2,
+    "cooldownSec": 25
+   },
+   "aspects": {
+    "16:9": "横屏宽视野走廊布局，重点卡左右大跨度错落，外围氛围信息流向纵深延展。",
+    "9:16": "竖屏大字号高对比卡片布局，紧凑横向偏移确保手机端单屏清晰可读不裁切。",
+    "3:4": "竖向杂志画幅均衡景深排布，兼顾图文比例与弧线掠过动感。"
+   },
+   "cost": {
+    "ms_per_frame": 8,
+    "gl_contexts": 1
+   },
+   "sfx": [
+    "whoosh_deep",
+    "tech_pulse"
+   ],
+   "min_score": 0.5,
+   "opts": {
+    "ambientCount": {
+     "type": "number",
+     "default": 26,
+     "label": "氛围信息卡数量"
+    },
+    "curvedPath": {
+     "type": "bool",
+     "default": true,
+     "label": "弧线绕飞镜头"
+    },
+    "accentGlow": {
+     "type": "bool",
+     "default": true,
+     "label": "停靠发光描边"
+    }
+   },
+   "preview_svg": "<rect x=\"0\" y=\"0\" width=\"900\" height=\"500\" fill=\"var(--bg0)\"/><g stroke=\"var(--line)\" stroke-width=\"1.2\" opacity=\"0.42\" fill=\"none\"><line x1=\"0\" y1=\"42\" x2=\"450\" y2=\"240\"/><line x1=\"900\" y1=\"42\" x2=\"450\" y2=\"240\"/><line x1=\"0\" y1=\"458\" x2=\"450\" y2=\"240\"/><line x1=\"900\" y1=\"458\" x2=\"450\" y2=\"240\"/><rect x=\"330\" y=\"178\" width=\"240\" height=\"124\" rx=\"8\" opacity=\"0.6\"/><rect x=\"220\" y=\"118\" width=\"460\" height=\"244\" rx=\"12\" opacity=\"0.45\"/></g><g opacity=\"0.34\"><rect x=\"58\" y=\"76\" width=\"112\" height=\"64\" rx=\"8\" fill=\"var(--card)\" stroke=\"var(--line)\" transform=\"skewY(8)\"/><rect x=\"734\" y=\"68\" width=\"108\" height=\"58\" rx=\"8\" fill=\"var(--card)\" stroke=\"var(--line)\" transform=\"skewY(-9)\"/><rect x=\"72\" y=\"344\" width=\"124\" height=\"66\" rx=\"8\" fill=\"var(--card)\" stroke=\"var(--line)\" transform=\"skewY(-7)\"/><rect x=\"716\" y=\"350\" width=\"118\" height=\"62\" rx=\"8\" fill=\"var(--card)\" stroke=\"var(--line)\" transform=\"skewY(7)\"/><rect x=\"218\" y=\"72\" width=\"82\" height=\"44\" rx=\"6\" fill=\"var(--card)\" stroke=\"var(--line)\"/><rect x=\"608\" y=\"88\" width=\"78\" height=\"42\" rx=\"6\" fill=\"var(--card)\" stroke=\"var(--line)\"/><rect x=\"618\" y=\"318\" width=\"88\" height=\"46\" rx=\"6\" fill=\"var(--card)\" stroke=\"var(--line)\"/></g><path d=\"M 150 430 C 260 365, 290 278, 355 246 C 430 210, 520 228, 566 196 C 605 170, 520 148, 456 232\" fill=\"none\" stroke=\"var(--accent2)\" stroke-width=\"3\" stroke-dasharray=\"9 7\" opacity=\"0.85\"/><g transform=\"translate(486, 128) skewY(-8)\" opacity=\"0.66\"><rect x=\"0\" y=\"0\" width=\"164\" height=\"102\" rx=\"10\" fill=\"var(--card)\" stroke=\"var(--line)\" stroke-width=\"1.5\"/><rect x=\"14\" y=\"16\" width=\"42\" height=\"10\" rx=\"5\" fill=\"var(--accent2)\" opacity=\"0.8\"/><rect x=\"14\" y=\"38\" width=\"126\" height=\"12\" rx=\"4\" fill=\"var(--ink)\" opacity=\"0.65\"/><rect x=\"14\" y=\"58\" width=\"102\" height=\"8\" rx=\"3\" fill=\"var(--ink)\" opacity=\"0.35\"/><rect x=\"14\" y=\"74\" width=\"84\" height=\"8\" rx=\"3\" fill=\"var(--ink)\" opacity=\"0.28\"/></g><g transform=\"translate(514, 212) skewY(6)\" opacity=\"0.84\"><rect x=\"0\" y=\"0\" width=\"212\" height=\"130\" rx=\"12\" fill=\"var(--card)\" stroke=\"var(--line)\" stroke-width=\"2\"/><rect x=\"18\" y=\"18\" width=\"54\" height=\"12\" rx=\"6\" fill=\"var(--accent)\" opacity=\"0.85\"/><rect x=\"18\" y=\"44\" width=\"168\" height=\"15\" rx=\"4\" fill=\"var(--ink)\" opacity=\"0.78\"/><rect x=\"18\" y=\"70\" width=\"144\" height=\"10\" rx=\"4\" fill=\"var(--ink)\" opacity=\"0.42\"/><rect x=\"18\" y=\"90\" width=\"118\" height=\"10\" rx=\"4\" fill=\"var(--ink)\" opacity=\"0.32\"/></g><g transform=\"translate(182, 146) skewY(-3)\"><rect x=\"-6\" y=\"-6\" width=\"308\" height=\"196\" rx=\"18\" fill=\"none\" stroke=\"var(--accent)\" stroke-width=\"5\" opacity=\"0.28\"/><rect x=\"0\" y=\"0\" width=\"296\" height=\"184\" rx=\"14\" fill=\"var(--card)\" stroke=\"var(--accent)\" stroke-width=\"2.8\"/><rect x=\"0\" y=\"0\" width=\"296\" height=\"6\" rx=\"3\" fill=\"var(--accent)\"/><rect x=\"22\" y=\"24\" width=\"68\" height=\"18\" rx=\"9\" fill=\"var(--accent)\"/><rect x=\"240\" y=\"24\" width=\"34\" height=\"18\" rx=\"6\" fill=\"var(--accent2)\" opacity=\"0.45\"/><rect x=\"22\" y=\"60\" width=\"232\" height=\"22\" rx=\"5\" fill=\"var(--ink)\"/><rect x=\"22\" y=\"96\" width=\"248\" height=\"12\" rx=\"4\" fill=\"var(--ink)\" opacity=\"0.55\"/><rect x=\"22\" y=\"118\" width=\"214\" height=\"12\" rx=\"4\" fill=\"var(--ink)\" opacity=\"0.45\"/><rect x=\"22\" y=\"148\" width=\"110\" height=\"8\" rx=\"4\" fill=\"var(--accent2)\" opacity=\"0.75\"/></g>",
+   "builtin": false,
+   "entry": "studio/src/v2/plugins/info_ocean_corridor/index.tsx",
+   "compiler": "pipeline/v2_plugins/info_ocean_corridor.py"
   },
   {
    "id": "prompt_typer",
@@ -979,19 +1048,6 @@
    ],
    "phase": "P6-A",
    "desc": "10°~15° 倾斜榜单 + 上下移轴虚化，目标条目丝滑超车、其余让位 + 高亮下划线。",
-   "status": "planned",
-   "builtin": false
-  },
-  {
-   "id": "info_ocean_corridor",
-   "name_zh": "3D 信息海洋走廊",
-   "tier": "spatial",
-   "slots": [
-    "flow",
-    "chapter"
-   ],
-   "phase": "P6-B",
-   "desc": "镜头沿信息卡走廊纵深穿梭，章节 / 流程节点依次掠过。",
    "status": "planned",
    "builtin": false
   },

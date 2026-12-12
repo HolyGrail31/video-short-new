@@ -134,6 +134,18 @@ def plan_gates(plan, ep_dir, gate, detail):
     gate.add("G-WAIT", "纯文字站点到站后只有标题的空等占比", f"{wait / total:.0%}", f"≤{wmax:.0%}", wait / total <= wmax)
     detail["text_only"] = why
     detail["no_image_share(参考)"] = f"{no_img / total:.0%}"
+    S, EV = SPEC["shot"], SPEC["evidence"]
+
+    def push_of(s):
+        pl = s.get("plugin")
+        if pl:
+            pu = (pl.get("d") or {}).get("push")
+            if isinstance(pu, dict) and pu.get("at") is not None and pu.get("release") is not None:
+                if (pu["release"] - pu["at"] >= 24) and float(pu.get("zoom", EV["pushZoom"])) >= 1.3:
+                    return pu
+            return None
+        return s["d"].get("push")
+
     # G-BEAT
     ev = []
     for k, s in enumerate(st):
@@ -144,8 +156,9 @@ def plan_gates(plan, ep_dir, gate, detail):
         for key in ("left", "right", "diff", "stamp", "exhibit"):
             if d.get(key):
                 ev.append((d[key]["f"], s["id"], key))
-        if d.get("push"):
-            ev += [(d["push"]["at"], s["id"], "推镜"), (d["push"]["release"], s["id"], "收镜")]
+        pu = push_of(s)
+        if pu:
+            ev += [(pu["at"], s["id"], "推镜"), (pu["release"], s["id"], "收镜")]
         if s["prim"] == "burst":
             ev += [(d["boom"], s["id"], "炸开"), (d["gather"], s["id"], "聚拢"), (d["gather"] + SPEC["burst"]["gatherDur"], s["id"], "定格")]
         keys = (s.get("cam") or {}).get("keys") or []
@@ -160,9 +173,8 @@ def plan_gates(plan, ep_dir, gate, detail):
     over = [g for g in gaps if g[0] / FPS > G["beatMaxGapSec"]]
     detail["beat_over"] = f"{len(over)} 处超限；最差: " + ", ".join(f"{sid}@{f0 / FPS:.1f}s 空 {g / FPS:.1f}s" for g, sid, f0 in over[:6])
     # G-SCALE（P4）：每 scaleWinSec 至少 1 次景别跃迁，且"恒定中景"（有效景别 ∈ 1.00±0.02）时长占比 ≤ scaleFlatMax。
-    #   跃迁 = 相机大景 W / 特写 C 子镜头起点 + 画内特写（证物透镜推镜 / reverse 印章砸屏，均在内容盒内放大，9:16 交互区安全）；
+    #   跃迁 = 相机大景 W / 特写 C 子镜头起点 + 画内特写（证物透镜推镜 / 插件真实推镜 / reverse 印章砸屏，均在内容盒内放大，9:16 交互区安全）；
     #   有效景别 = 相机 z × 证物透镜推镜倍率（透镜推镜期间观众看到的就是 pushZoom 倍特写）。z 中位数只作参考：W / C 两侧均衡时中位数天然落在 1.00
-    S, EV = SPEC["shot"], SPEC["evidence"]
     sev = []
     for s in st:
         for kk in (s.get("cam") or {}).get("keys") or []:
@@ -171,8 +183,17 @@ def plan_gates(plan, ep_dir, gate, detail):
                 c = "W" if kk["z"] <= S["wide"][1] + 1e-6 else ("C" if kk["z"] >= S["close"][0] - 1e-6 else None)
             if c in ("W", "C"):
                 sev.append((kk["f"], c, s["id"]))
-        if s["d"].get("push"):
-            sev.append((s["d"]["push"]["at"], "L", s["id"]))
+        pu = push_of(s)
+        if pu:
+            sev.append((pu["at"], "L", s["id"]))
+        pl = s.get("plugin") or {}
+        pld = pl.get("d") or {}
+        if pl.get("id") == "card_eruption" and pld.get("eruptAt") is not None:
+            sev.append((int(pld["eruptAt"]), "W", s["id"]))
+        elif pl.get("id") == "info_ocean_corridor":
+            for nd in (pld.get("nodes") or [])[1:]:
+                if isinstance(nd, dict) and nd.get("arriveF") is not None:
+                    sev.append((int(nd["arriveF"]), "C", s["id"]))
         if s["d"].get("slam"):
             sev.append((s["d"]["slam"]["f"], "S", s["id"]))
     sev.sort()
@@ -181,12 +202,24 @@ def plan_gates(plan, ep_dir, gate, detail):
     gat = max(zip(pts, pts[1:]), key=lambda q: q[1] - q[0])
 
     def lens_k(s, f):
-        pu = s["d"].get("push")
+        pl = s.get("plugin") or {}
+        pld = pl.get("d") or {}
+        if pl.get("id") == "card_eruption" and pld.get("eruptAt") is not None:
+            return 0.72 if f >= int(pld["eruptAt"]) + 8 else 1.0
+        if pl.get("id") == "info_ocean_corridor":
+            for nd in (pld.get("nodes") or [])[1:]:
+                if isinstance(nd, dict) and nd.get("arriveF") is not None:
+                    a_ = int(nd["arriveF"])
+                    if a_ - int(nd.get("flyFrames") or 14) <= f <= a_ + 16:
+                        return 1.35
+            return 1.0
+        pu = push_of(s)
         if not pu or f < pu["at"]:
             return 1.0
         up = min(1.0, (f - pu["at"]) / max(1, EV["pushIn"]))
         dn = min(1.0, max(0.0, (f - pu["release"]) / max(1, EV["releaseDur"])))
-        return 1 + (EV["pushZoom"] - 1) * up * (1 - dn)
+        z = float(pu.get("zoom") or EV["pushZoom"])
+        return 1 + (z - 1) * up * (1 - dn)
 
     from v2_compile import inner_at
     zs = []
