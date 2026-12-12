@@ -3,6 +3,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from v2_plugins import BasePlugin, SegCtx
+import v2_assets as VA
 
 
 def _safe_int(val: Any, default: int = 0) -> int:
@@ -154,7 +155,7 @@ def _normalize_imgs(imgs: Any) -> List[Dict[str, Any]]:
     return out
 
 
-def _collect_all_imgs(c: SegCtx) -> List[Dict[str, Any]]:
+def _collect_all_imgs(c: SegCtx, max_hosts: Optional[int] = None) -> List[Dict[str, Any]]:
     raw_list: List[Dict[str, Any]] = []
     seen = set()
 
@@ -171,8 +172,22 @@ def _collect_all_imgs(c: SegCtx) -> List[Dict[str, Any]]:
         else:
             w = max(1, _safe_int(im.get("w"), 16))
             h = max(1, _safe_int(im.get("h"), 9))
-        raw_list.append({"src": src.strip(), "w": w, "h": h, "dark": bool(im.get("dark", False))})
+        raw_list.append(
+            {
+                "src": src.strip(),
+                "w": w,
+                "h": h,
+                "dark": bool(im.get("dark", False)),
+                "file": str(im.get("file") or ""),
+            }
+        )
 
+    unit = getattr(c, "unit", None) or {}
+    img_fn = getattr(c, "image", None)
+    if callable(img_fn):
+        for nm in (unit.get("images") or []):
+            if isinstance(nm, str) and nm:
+                push_one(img_fn(nm))
     for im in (getattr(c, "imgs", None) or []):
         push_one(im)
         if isinstance(im, dict) and isinstance(im.get("badge"), dict):
@@ -188,7 +203,57 @@ def _collect_all_imgs(c: SegCtx) -> List[Dict[str, Any]]:
             push_one(exh)
             if isinstance(exh.get("badge"), dict):
                 push_one(exh["badge"])
-    return raw_list
+
+    decl_ents = [
+        (e.get("name") if isinstance(e, dict) else e)
+        for e in (unit.get("entities") or [])
+        if (isinstance(e, dict) and e.get("name")) or (isinstance(e, str) and e)
+    ]
+    hosts: List[Dict[str, Any]] = []
+    logos: List[Tuple[str, Dict[str, Any]]] = []
+    for im in raw_list:
+        fn = im.get("file") or ""
+        kind = VA.kind_of(fn) if fn else "other"
+        ent = VA.entity_of(fn, decl_ents) if fn else ""
+        if kind == "logo" and ent:
+            logos.append((ent, im))
+        else:
+            hosts.append({**im, "_ent": ent, "_kind": kind})
+
+    # 同主体 Logo 自动配到实拍主图角标（优先集装箱/产品主图），不额外占用独立节点
+    orphan_logos: List[Dict[str, Any]] = []
+    for ent, lg in logos:
+        target = next((h for h in hosts if h["_ent"] == ent and h["_kind"] in ("container", "product") and not h.get("badge")), None)
+        if target is None:
+            target = next((h for h in hosts if h["_ent"] == ent and not h.get("badge")), None)
+        if target is not None:
+            target["badge"] = {"src": lg["src"], "w": lg["w"], "h": lg["h"]}
+        else:
+            orphan_logos.append({**lg, "_ent": ent, "_kind": "logo"})
+    hosts.extend(orphan_logos)
+
+    # 若同主体同时给了主图+多余配图导致超出节点上限，优先保留带角标/每主体首张主图
+    if max_hosts is not None and len(hosts) > max_hosts:
+        primary: List[Dict[str, Any]] = []
+        extra: List[Dict[str, Any]] = []
+        seen_ent = set()
+        for h in hosts:
+            ent = h["_ent"]
+            if h.get("badge") or (ent and ent not in seen_ent) or not ent:
+                if ent:
+                    seen_ent.add(ent)
+                primary.append(h)
+            else:
+                extra.append(h)
+        hosts = (primary + extra)[:max_hosts] if len(primary) <= max_hosts else hosts
+
+    out: List[Dict[str, Any]] = []
+    for h in hosts:
+        item = {"src": h["src"], "w": h["w"], "h": h["h"], "dark": h["dark"]}
+        if h.get("badge"):
+            item["badge"] = h["badge"]
+        out.append(item)
+    return out
 
 
 def _group_lines_to_beats(lines: List[Dict[str, Any]], target_count: int) -> List[Dict[str, Any]]:
@@ -372,11 +437,12 @@ class Plugin(BasePlugin):
         by = str(getattr(c, "by", "auto") or "auto").lower()
         d_obj = getattr(c, "d", None) or {}
         flow_items = _extract_flow_items(d_obj)
-        imgs = _collect_all_imgs(c)
         start_f = max(_safe_int(getattr(c, "f0", 0), 0), _safe_int(getattr(c, "t1", 0), 0))
         end_f = _safe_int(getattr(c, "f1", start_f), start_f)
         dur_f = max(0, end_f - start_f)
         max_nodes = min(5, len(flow_items)) if prim == "flow" and len(flow_items) >= 2 else (4 if dur >= 8.0 else 3)
+        time_cap = max(1, (dur_f - 12 + 14) // 64)
+        imgs = _collect_all_imgs(c, max_hosts=min(max_nodes, time_cap))
         if imgs and by != "pin":
             if len(imgs) > max_nodes:
                 return None
@@ -432,7 +498,9 @@ class Plugin(BasePlugin):
 
         prim = str(getattr(c, "prim", "flow") or "flow").lower()
         mode = "chapter" if prim == "chapter" else "flow"
-        imgs = _collect_all_imgs(c)
+        flow_cnt = len(_extract_flow_items(getattr(c, "d", None))) if mode == "flow" else 4
+        time_cap = max(1, (total_f - 12 + 14) // 64)
+        imgs = _collect_all_imgs(c, max_hosts=min(5, max(2, flow_cnt), time_cap))
         lines = getattr(c, "lines", None) or []
 
         raw_specs: List[Dict[str, Any]] = []
@@ -631,5 +699,8 @@ class Plugin(BasePlugin):
                 vis_f1 = _safe_int(nd.get("departF"), _safe_int(c.f1))
                 if vis_f1 > vis_f0:
                     out.append([im["src"], int(vis_f0), int(vis_f1)])
+                    bd = im.get("badge")
+                    if isinstance(bd, dict) and isinstance(bd.get("src"), str) and bd["src"]:
+                        out.append([bd["src"], int(vis_f0), int(vis_f1)])
 
         return out if out else None

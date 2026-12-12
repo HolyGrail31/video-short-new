@@ -11,12 +11,20 @@ import SPEC from '../../v2_spec.json';
 import { clamp01, lerp } from '../../world';
 import type { World } from '../../theme';
 
+export interface CorridorNodeBadge {
+  src: string;
+  w?: number;
+  h?: number;
+  size?: [number, number];
+}
+
 export interface CorridorNodeImg {
   src: string;
   w?: number;
   h?: number;
   size?: [number, number];
   dark?: boolean;
+  badge?: CorridorNodeBadge | null;
 }
 
 export interface CorridorNode {
@@ -69,7 +77,13 @@ interface NormalizedNode {
   arriveF: number;
   departF: number;
   flyFrames: number;
-  img: { src: string; w: number; h: number; dark: boolean } | null;
+  img: {
+    src: string;
+    w: number;
+    h: number;
+    dark: boolean;
+    badge: { src: string; w: number; h: number } | null;
+  } | null;
 }
 
 interface NormalizedSceneData {
@@ -318,7 +332,13 @@ function fitTextBlock(
 
 function normalizeImg(
   raw?: CorridorNodeImg | null
-): { src: string; w: number; h: number; dark: boolean } | null {
+): {
+  src: string;
+  w: number;
+  h: number;
+  dark: boolean;
+  badge: { src: string; w: number; h: number } | null;
+} | null {
   if (!raw || !raw.src) return null;
   const w =
     typeof raw.w === 'number' && raw.w > 0
@@ -332,7 +352,23 @@ function normalizeImg(
       : Array.isArray(raw.size) && raw.size[1] > 0
       ? raw.size[1]
       : 9;
-  return { src: raw.src, w, h, dark: Boolean(raw.dark) };
+  let badge: { src: string; w: number; h: number } | null = null;
+  if (raw.badge && raw.badge.src) {
+    const bw =
+      typeof raw.badge.w === 'number' && raw.badge.w > 0
+        ? raw.badge.w
+        : Array.isArray(raw.badge.size) && raw.badge.size[0] > 0
+        ? raw.badge.size[0]
+        : 16;
+    const bh =
+      typeof raw.badge.h === 'number' && raw.badge.h > 0
+        ? raw.badge.h
+        : Array.isArray(raw.badge.size) && raw.badge.size[1] > 0
+        ? raw.badge.size[1]
+        : 9;
+    badge = { src: raw.badge.src, w: bw, h: bh };
+  }
+  return { src: raw.src, w, h, dark: Boolean(raw.dark), badge };
 }
 
 function normalizeData(
@@ -1132,10 +1168,9 @@ function drawWallPanelCanvas(
   const codeStr = (item.code || `N-${variant + 1}`).toUpperCase().slice(0, 12);
   c.fillText(codeStr, hx, hy);
 
-  // Status indicator pill on top-right
-  const metricVal = Math.round(hashRange(12, 96, seed, 'wmv', variant));
-  const deltaSign = hash01(seed, 'wds', variant) > 0.3 ? '+' : '-';
-  const badgeStr = `${deltaSign}${metricVal}%`;
+  // Status indicator pill on top-right (non-numeric tags only)
+  const statusTags = ['FOCUS', 'NODE', 'LIVE', 'SIGNAL', 'TRACK', 'POINT'];
+  const badgeStr = statusTags[variant % statusTags.length];
   c.font = `700 18px ${th.mono}`;
   const badgeW = Math.ceil(c.measureText(badgeStr).width) + 20;
   roundedRectPath(c, rx + bw - pad - badgeW, hy - 14, badgeW, 28, 7);
@@ -1267,9 +1302,10 @@ function drawWallPanelCanvas(
       c.textBaseline = 'top';
       c.fillText(`CH-0${rIdx + 1}`, chartX, ryRow);
 
+      const levelTags = ['KEY', 'CORE', 'LINK'];
       c.textAlign = 'right';
       c.fillStyle = rIdx === 0 ? accentCol : fgPrimary;
-      c.fillText(`${Math.round(pct * 100)}%`, chartX + barAreaW, ryRow);
+      c.fillText(levelTags[rIdx % levelTags.length], chartX + barAreaW, ryRow);
 
       const trackY = ryRow + 20;
       roundedRectPath(c, chartX, trackY, barAreaW, 10, 5);
@@ -1326,16 +1362,17 @@ function drawWallPanelCanvas(
         c.lineWidth = 1.5;
         c.stroke();
 
-        const num = Math.round(hashRange(104, 988, seed, 'wmc', k));
+        const slotCodes = ['SEG-A1', 'SEG-B2', 'SEG-C3', 'SEG-D4'];
+        const slotLabels = ['ACTIVE', 'SYNCED', 'LOCKED', 'SIGNAL', 'STREAM', 'INDEX'];
         c.font = `700 14px ${th.mono}`;
         c.fillStyle = fgMuted;
         c.textAlign = 'left';
         c.textBaseline = 'top';
-        c.fillText(`0x${num.toString(16).toUpperCase()}`, cx + 12, cy + 9);
+        c.fillText(slotCodes[rIdx * 2 + cIdx], cx + 12, cy + 9);
 
-        c.font = `900 22px ${th.mono}`;
+        c.font = `900 20px ${th.mono}`;
         c.fillStyle = cIdx === 0 && rIdx === 0 ? accentCol : fgPrimary;
-        c.fillText(`${num}.${k % 9}`, cx + 12, cy + 28);
+        c.fillText(slotLabels[(variant + rIdx * 2 + cIdx) % slotLabels.length], cx + 12, cy + 28);
 
         // Mini micro-bars on right of cell
         for (let t = 0; t < 4; t += 1) {
@@ -1568,6 +1605,8 @@ const View: React.FC<PluginProps<InfoOceanCorridorData>> = ({ ctx, d }) => {
     () => !gate && driftAllowed(A, { x: 0, y: top, w: W, h: H }),
     [gate, A, top, W, H]
   );
+  const firstArrive = sceneData.nodes[0]?.arriveF ?? sceneData.startF + 12;
+  const headOp = gate ? 1 : 1 - clamp01((f - (firstArrive - 4)) / 8);
 
   const setup = React.useCallback(
     async (api: GLApi) => {
@@ -1638,7 +1677,7 @@ const View: React.FC<PluginProps<InfoOceanCorridorData>> = ({ ctx, d }) => {
       const spineY = (z: number): number =>
         Math.sin((-z) * spineFreq * 0.72 + spinePhaseY) * spineAmpY;
 
-      // Load real node images in parallel
+      // Load real node images (+ optional same-entity Logo badges) in parallel
       const loadedImgs = await Promise.all(
         sceneData.nodes.map(async (node) => {
           if (!node.img) return null;
@@ -1648,7 +1687,20 @@ const View: React.FC<PluginProps<InfoOceanCorridorData>> = ({ ctx, d }) => {
             const imgObj = tex.image as { width?: number; height?: number } | undefined;
             const iw = imgObj && imgObj.width && imgObj.width > 0 ? imgObj.width : node.img.w;
             const ih = imgObj && imgObj.height && imgObj.height > 0 ? imgObj.height : node.img.h;
-            return { tex, iw, ih };
+            let badge: { tex: THREE.Texture; iw: number; ih: number } | null = null;
+            if (node.img.badge) {
+              try {
+                const bTex = await api.loadTexture(node.img.badge.src);
+                regTex(bTex);
+                const bObj = bTex.image as { width?: number; height?: number } | undefined;
+                const bw = bObj && bObj.width && bObj.width > 0 ? bObj.width : node.img.badge.w;
+                const bh = bObj && bObj.height && bObj.height > 0 ? bObj.height : node.img.badge.h;
+                badge = { tex: bTex, iw: bw, ih: bh };
+              } catch {
+                badge = null;
+              }
+            }
+            return { tex, iw, ih, badge };
           } catch {
             return null;
           }
@@ -1677,6 +1729,8 @@ const View: React.FC<PluginProps<InfoOceanCorridorData>> = ({ ctx, d }) => {
         mainMat: THREE.MeshBasicMaterial;
         backMat: THREE.MeshBasicMaterial;
         imgMat: THREE.MeshBasicMaterial | null;
+        badgeBgMat: THREE.MeshBasicMaterial | null;
+        badgeImgMat: THREE.MeshBasicMaterial | null;
       }
 
       const heroRigs: HeroRig[] = [];
@@ -1845,8 +1899,10 @@ const View: React.FC<PluginProps<InfoOceanCorridorData>> = ({ ctx, d }) => {
         mainMesh.renderOrder = 4;
         group.add(mainMesh);
 
-        // 5. Real image plane via containIn (zero cropping)
+        // 5. Real image plane via containIn (zero cropping) + optional top-left Logo badge
         let imgMat: THREE.MeshBasicMaterial | null = null;
+        let badgeBgMat: THREE.MeshBasicMaterial | null = null;
+        let badgeImgMat: THREE.MeshBasicMaterial | null = null;
         if (loaded && cardDraw.imgSlot) {
           const inset = 10;
           const fit = containIn(
@@ -1876,6 +1932,47 @@ const View: React.FC<PluginProps<InfoOceanCorridorData>> = ({ ctx, d }) => {
           imgMesh.position.set(planeX, planeY, slabDepth * 0.45);
           imgMesh.renderOrder = 5;
           group.add(imgMesh);
+
+          if (loaded.badge) {
+            const padB = Math.max(4, planeW * 0.014);
+            const insetB = Math.max(8, planeW * 0.026);
+            const bFit = containIn(
+              { x: 0, y: 0, w: Math.max(16, planeW * 0.32 - padB * 2), h: Math.max(16, planeH * 0.24 - padB * 2) },
+              [loaded.badge.iw, loaded.badge.ih]
+            );
+            const plateW = bFit.w + padB * 2;
+            const plateH = bFit.h + padB * 2;
+            const bx = planeX - planeW * 0.5 + insetB + plateW * 0.5;
+            const by = planeY + planeH * 0.5 - insetB - plateH * 0.5;
+
+            const bgGeo = regGeo(new THREE.PlaneGeometry(plateW, plateH));
+            badgeBgMat = regMat(
+              new THREE.MeshBasicMaterial({
+                color: threeColor(THREE, th.paper),
+                transparent: true,
+                opacity: 0.96,
+                depthWrite: true,
+              })
+            );
+            const bgMesh = new THREE.Mesh(bgGeo, badgeBgMat);
+            bgMesh.position.set(bx, by, slabDepth * 0.62);
+            bgMesh.renderOrder = 5;
+            group.add(bgMesh);
+
+            const logoGeo = regGeo(new THREE.PlaneGeometry(bFit.w, bFit.h));
+            badgeImgMat = regMat(
+              new THREE.MeshBasicMaterial({
+                map: loaded.badge.tex,
+                transparent: true,
+                opacity: 1,
+                depthWrite: true,
+              })
+            );
+            const logoMesh = new THREE.Mesh(logoGeo, badgeImgMat);
+            logoMesh.position.set(bx, by, slabDepth * 0.68);
+            logoMesh.renderOrder = 6;
+            group.add(logoMesh);
+          }
         }
 
         // 6. Flowing glass/paper sheen reflection sweep (UV animated per frame when docked)
@@ -1917,6 +2014,8 @@ const View: React.FC<PluginProps<InfoOceanCorridorData>> = ({ ctx, d }) => {
           mainMat,
           backMat,
           imgMat,
+          badgeBgMat,
+          badgeImgMat,
         });
       }
 
@@ -2513,6 +2612,12 @@ const View: React.FC<PluginProps<InfoOceanCorridorData>> = ({ ctx, d }) => {
           if (hr.imgMat) {
             hr.imgMat.opacity = cardAlpha;
           }
+          if (hr.badgeBgMat) {
+            hr.badgeBgMat.opacity = cardAlpha * 0.96;
+          }
+          if (hr.badgeImgMat) {
+            hr.badgeImgMat.opacity = cardAlpha;
+          }
 
           // Breathing edge glow
           if (!gate && sceneData.accentGlow) {
@@ -2656,7 +2761,19 @@ const View: React.FC<PluginProps<InfoOceanCorridorData>> = ({ ctx, d }) => {
           setup={setup}
         />
       </div>
-      <StationHead s={s} th={th} A={A} f={f} />
+      {headOp > 0.005 && (
+        <div
+          style={{
+            opacity: headOp,
+            pointerEvents: 'none',
+            filter: th.dark
+              ? 'drop-shadow(0 2px 10px rgba(0, 0, 0, 0.85))'
+              : 'drop-shadow(0 2px 10px rgba(255, 255, 255, 0.92))',
+          }}
+        >
+          <StationHead s={s} th={th} A={A} f={f} />
+        </div>
+      )}
     </>
   );
 };

@@ -79,7 +79,7 @@ const validate = (dir) => {
     if (m.freq.cooldownSec != null) num(m.freq.cooldownSec, 'freq.cooldownSec', 0, 600);
   }
   if (m.rhythm_ok && (!Array.isArray(m.rhythm_ok) || m.rhythm_ok.some((r) => !['reveal', 'solo', 'reverse'].includes(r)))) E('rhythm_ok 只能含 reveal / solo / reverse');
-  if (m.stage && !['content', 'station'].includes(m.stage)) E('stage 只能是 content / station');
+  if (m.stage && !['content', 'station', 'fullbleed'].includes(m.stage)) E('stage 只能是 content / station / fullbleed');
   if (m.min_score != null) num(m.min_score, 'min_score', 0, 3);
   if (m.opts) for (const [k, o] of Object.entries(m.opts)) if (!o || !['bool', 'text', 'number'].includes(o.type) || !o.label) E(`opts.${k} 需要 {type: bool|text|number, label}`);
   if (m.preview_svg != null && (typeof m.preview_svg !== 'string' || /<script|\son\w+\s*=|javascript:/i.test(m.preview_svg))) E('preview_svg 只能是纯 SVG 片段（禁止 script / on* 事件）');
@@ -158,7 +158,7 @@ const ts = [
   ...ext.map((e, i) => `import P${i} from './${e.id}';`),
   '',
   `export const PLUGINS: Record<string, V2PluginModule> = {${ext.map((e, i) => ` ${e.id}: P${i}`).join(',')}${ext.length ? ' ' : ''}};`,
-  `export const PLUGIN_STAGE: Record<string, 'content' | 'station'> = {${ext.map((e) => ` ${e.id}: '${e.stage}'`).join(',')}${ext.length ? ' ' : ''}};`,
+  `export const PLUGIN_STAGE: Record<string, 'content' | 'station' | 'fullbleed'> = {${ext.map((e) => ` ${e.id}: '${e.stage}'`).join(',')}${ext.length ? ' ' : ''}};`,
   '',
 ].join('\n');
 

@@ -84,6 +84,8 @@ f0 ──过场── t0 ──甩镜── t1 ═══════ 到站停�
 
 `meta.stage = "station"` 时 `box` 为整个站点矩形 `{x:-40, y:-40, w, h}`；9:16 右缘仍然 ≤ 屏幕 932。
 
+`meta.stage = "fullbleed"` 用于全屏 3D 舞台插件：`ctx.box` 仍保持安全内容盒（用于对齐 9:16 视觉中心与 L1 门禁），非 `gate` 模式下宿主自动放开 `overflow: visible`、隐藏左上角图钉 `<Pin>`、并禁止相机 0.72× 大景缩放和平移；插件如需向 `G-SCALE` 报告内部 3D 镜头景别跃迁，可在 `build()` 返回的 `d` 中写入 `scaleEvents: [{"f": 帧号, "to": 结束帧, "shot": "W"|"C", "z": 0.72|1.35}]`。
+
 ---
 
 ## 3. `meta.json` 字段（`tools/sync_plugins.mjs` 逐条校验，失败的插件不进导入表）
@@ -108,7 +110,7 @@ f0 ──过场── t0 ──甩镜── t1 ═══════ 到站停�
 | `cost` | `{ms_per_frame, gl_contexts}` | 预估单帧耗时增量（>40 会 WARN）；webgl ≥1、其他 =0；上限 2 |
 | `sfx` | string[] | 用到的音效槽位（展示用） |
 | `rhythm_ok` | (`"reveal"`\|`"solo"`\|`"reverse"`)[] | 默认 `["reveal"]`；solo / reverse 站点会盖住插件，一般不要开 |
-| `stage` | `"content"` \| `"station"` | 默认 content |
+| `stage` | `"content"` \| `"station"` \| `"fullbleed"` | 默认 content；全屏 3D 舞台填 `"fullbleed"`（放开宿主裁切、隐藏图钉、禁用大景缩放，`ctx.box` 仍保持安全内容盒） |
 | `opts` | `{ key: {type:"bool"\|"text"\|"number", default?, label} }` | 点菜可选项，菜谱页渲染成勾选框 / 输入框，运行时在 `ctx.plugin.opts` 里 |
 | `min_score` | number | 自动调度最低语义分，默认 0.5 |
 | `author` | string | 可选 |

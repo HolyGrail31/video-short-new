@@ -5,7 +5,10 @@
   "version": "1.0.0",
   "status": "beta",
   "renderer": "webgl",
-  "slots": ["burst", "evidence"],
+  "slots": [
+    "burst",
+    "evidence"
+  ],
   "fallback_prim": "burst",
   "desc": "中心屏幕点亮展示核心证物后，向 3D 纵深爆发喷出铺天盖地的卡片矩阵，镜头急速后拉并在口播重音处触发波浪式 180 度翻转，将全部卡片与主屏同化为统一的主题印章海洋。",
   "scenes": [
@@ -43,8 +46,10 @@
     "paper_flip",
     "stamp_slam"
   ],
-  "rhythm_ok": ["reveal"],
-  "stage": "content",
+  "rhythm_ok": [
+    "reveal"
+  ],
+  "stage": "fullbleed",
   "opts": {
     "flip": {
       "type": "bool",

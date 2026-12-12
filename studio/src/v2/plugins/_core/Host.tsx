@@ -15,8 +15,10 @@ export const PluginEnv = React.createContext<{ gate: boolean; aspect: AspectKey 
 
 type HostP = { s: StationData; th: World; A: AspectSpec; f: number };
 
-/** 插件可绘制区（站点内容坐标）。content = 内容盒（扣右侧预留）· station = 整个站点矩形；9:16 右缘一律 ≤ zone.x − zoneMargin */
-export const pluginBox = (s: StationData, A: AspectSpec, stage: 'content' | 'station' = 'content'): Rect => {
+export type PluginStage = 'content' | 'station' | 'fullbleed';
+
+/** 插件可绘制区（站点内容坐标）。content / fullbleed = 安全内容盒（扣右侧预留）· station = 整个站点矩形；9:16 右缘一律 ≤ zone.x − zoneMargin */
+export const pluginBox = (s: StationData, A: AspectSpec, stage: PluginStage = 'content'): Rect => {
   const cb = contentBox(s, A, true);
   const P = SPEC.pad;
   const rightMax = A.zone ? A.zone.x - SPEC.shot.zoneMargin - A.safe.x - P : s.rect.w - P;
@@ -25,8 +27,10 @@ export const pluginBox = (s: StationData, A: AspectSpec, stage: 'content' | 'sta
 };
 
 const HOSTS: Record<string, React.FC<HostP>> = {};
-const STAGE: Record<string, 'content' | 'station'> = PLUGIN_STAGE;
-const FULL_BLEED = new Set(['card_eruption', 'info_ocean_corridor']);
+const STAGE: Record<string, PluginStage> = PLUGIN_STAGE;
+
+/** 全屏无切边 3D 舞台判定（由 meta.json 的 "stage": "fullbleed" 统一驱动，零白名单） */
+export const isFullBleed = (id?: string) => !!id && STAGE[id] === 'fullbleed';
 
 const makeHost = (m: V2PluginModule, id: string): React.FC<HostP> => {
   const View = m.View;
@@ -35,7 +39,7 @@ const makeHost = (m: V2PluginModule, id: string): React.FC<HostP> => {
     const pl = s.plugin as StationPlugin;
     const box = pluginBox(s, A, STAGE[id] || 'content');
     const ctx: PluginCtx = { f, local: f - s.t1, s, th, A, aspect: env.aspect, box, gate: env.gate, plugin: pl };
-    const full = FULL_BLEED.has(id) && !env.gate;
+    const full = isFullBleed(id) && !env.gate;
     return (
       <div style={{ position: 'absolute', left: box.x, top: box.y, width: box.w, height: box.h, overflow: full ? 'visible' : 'hidden' }}>
         <View ctx={ctx} d={pl.d || {}} />
@@ -47,7 +51,7 @@ const makeHost = (m: V2PluginModule, id: string): React.FC<HostP> => {
 };
 
 /** 注册 stage（sync_plugins.mjs 生成的 index.ts 调用） */
-export const setPluginStage = (id: string, stage: 'content' | 'station') => {
+export const setPluginStage = (id: string, stage: PluginStage) => {
   STAGE[id] = stage;
 };
 

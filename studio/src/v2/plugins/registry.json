@@ -586,7 +586,7 @@
    "rhythm_ok": [
     "reveal"
    ],
-   "stage": "content",
+   "stage": "fullbleed",
    "opts": {
     "flip": {
      "type": "bool",
@@ -811,7 +811,7 @@
    ],
    "fallback_prim": "flow",
    "worlds": "all",
-   "stage": "content",
+   "stage": "fullbleed",
    "rhythm_ok": [
     "reveal",
     "solo"

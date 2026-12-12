@@ -1623,7 +1623,7 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
   const studioOp = fullBleed ? studioIn * studioOut : 0;
 
   // 进场标题在暗夜棚上强制高对比亮色，爆发开始时平滑淡出
-  const headOp = gate ? 1 : 1 - clamp01((f - (sceneData.eruptAt - 4)) / 8);
+  const headOp = gate ? 1 : 1 - clamp01((f - (sceneData.eruptAt - 8)) / 6);
   const headTh = React.useMemo<World>(
     () => (gate || th.dark ? th : { ...th, ink: '#F5F5F5', inkDim: '#CCCCCC' }),
     [gate, th]

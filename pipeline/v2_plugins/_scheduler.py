@@ -200,7 +200,7 @@ class Menu:
 
     def box(self, st, stage="content"):
         m, A = self.m, self.c.A
-        w, h = m.content_box(A, True, bool(m.exh_active(st)))
+        w, h = m.content_box(A, True, False if stage == "fullbleed" else bool(m.exh_active(st)))
         P = m.PAD
         rmax = (A["zone"]["x"] - SPEC["shot"]["zoneMargin"] - A["safe"]["x"] - P) if A.get("zone") else st["rect"]["w"] - P
         if stage == "station":
@@ -293,6 +293,8 @@ class Menu:
                 self.ev_override[st["id"]] = (ev, impl.impacts(d, c) or [])
         pl.setdefault("focus", [])
         st["plugin"] = pl
+        if e.get("stage") == "fullbleed":
+            st["d"].pop("exhibit", None)
         self.attached[k] = (pid, by, score)
         return True
 

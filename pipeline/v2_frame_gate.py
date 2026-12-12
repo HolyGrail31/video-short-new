@@ -194,6 +194,10 @@ def plan_gates(plan, ep_dir, gate, detail):
             for nd in (pld.get("nodes") or [])[1:]:
                 if isinstance(nd, dict) and nd.get("arriveF") is not None:
                     sev.append((int(nd["arriveF"]), "C", s["id"]))
+        elif isinstance(pld.get("scaleEvents"), list):
+            for se in pld["scaleEvents"]:
+                if isinstance(se, dict) and se.get("f") is not None and se.get("shot") in ("W", "C"):
+                    sev.append((int(se["f"]), se["shot"], s["id"]))
         if s["d"].get("slam"):
             sev.append((s["d"]["slam"]["f"], "S", s["id"]))
     sev.sort()
@@ -212,6 +216,14 @@ def plan_gates(plan, ep_dir, gate, detail):
                     a_ = int(nd["arriveF"])
                     if a_ - int(nd.get("flyFrames") or 14) <= f <= a_ + 16:
                         return 1.35
+            return 1.0
+        if isinstance(pld.get("scaleEvents"), list):
+            for se in pld["scaleEvents"]:
+                if isinstance(se, dict) and se.get("f") is not None:
+                    f0_ = int(se["f"])
+                    f1_ = int(se.get("to") or (f0_ + 36))
+                    if f0_ <= f <= f1_:
+                        return float(se.get("z") or (0.72 if se.get("shot") == "W" else 1.35))
             return 1.0
         pu = push_of(s)
         if not pu or f < pu["at"]:

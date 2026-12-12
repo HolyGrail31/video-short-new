@@ -11,4 +11,4 @@ import P6 from './route_3d';
 import P7 from './ruler_progress';
 
 export const PLUGINS: Record<string, V2PluginModule> = { card_eruption: P0, colorize_reveal: P1, dolly_illusion: P2, fisheye_mark: P3, info_ocean_corridor: P4, prompt_typer: P5, route_3d: P6, ruler_progress: P7 };
-export const PLUGIN_STAGE: Record<string, 'content' | 'station'> = { card_eruption: 'content', colorize_reveal: 'content', dolly_illusion: 'content', fisheye_mark: 'content', info_ocean_corridor: 'content', prompt_typer: 'content', route_3d: 'content', ruler_progress: 'content' };
+export const PLUGIN_STAGE: Record<string, 'content' | 'station' | 'fullbleed'> = { card_eruption: 'fullbleed', colorize_reveal: 'content', dolly_illusion: 'content', fisheye_mark: 'content', info_ocean_corridor: 'fullbleed', prompt_typer: 'content', route_3d: 'content', ruler_progress: 'content' };

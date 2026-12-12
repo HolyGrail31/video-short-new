@@ -2126,7 +2126,8 @@ class Compiler:
         d, prim = st["d"], st["prim"]
         ev_like = prim in ("evidence", "burst")
         bleed = prim == "mood" and (d.get("img") or {}).get("bleed")
-        full_pl = (st.get("plugin") or {}).get("id") in ("card_eruption", "info_ocean_corridor")
+        pl_id = (st.get("plugin") or {}).get("id")
+        full_pl = bool(pl_id and (self.menu.ext.get(pl_id) or {}).get("stage") == "fullbleed")
         fixed = ev_like or bleed or full_pl  # 证物 / 爆炸 / 出血 mood / 全屏 3D 插件：机位不平移
         solo = st.get("rhythm") == "solo" and bool(d.get("solo"))
         slam_ = d.get("slam") if st.get("rhythm") == "reverse" else None

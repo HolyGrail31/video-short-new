@@ -16,7 +16,7 @@ import { AspectKey, AspectSpec, StationData, StationView } from './Prims';
 import { World, toneWorld, worldFromLook } from './theme';
 import { PresenterV2, V2Presenter } from './Presenter';
 import { clamp01, lerp, ramp, shake } from './world';
-import { PluginEnv, pluginBody } from './plugins/_core/Host';
+import { PluginEnv, isFullBleed, pluginBody } from './plugins/_core/Host';
 
 export type V2Plan = {
   engine: 'v2';
@@ -245,7 +245,7 @@ export const V2Episode: React.FC<V2Plan> = (plan) => {
         {live.map((s) => (
           <React.Fragment key={s.id}>
             <StationView s={s} th={th} A={A} pluginBody={pluginBody(s)} />
-            {!gate && !(s.prim === 'mood' && s.d?.img?.bleed) && !['card_eruption', 'info_ocean_corridor'].includes(s.plugin?.id || '') ? <Pin s={s} th={toneWorld(th, s.tone)} /> : null}
+            {!gate && !(s.prim === 'mood' && s.d?.img?.bleed) && !isFullBleed(s.plugin?.id) ? <Pin s={s} th={toneWorld(th, s.tone)} /> : null}
           </React.Fragment>
         ))}
       </div>
