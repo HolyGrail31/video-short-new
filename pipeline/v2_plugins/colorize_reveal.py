@@ -78,5 +78,8 @@ class Plugin(BasePlugin):
         return [{"f": d["revealAt"], "slot": "whoosh_deep", "w": 0.6, "pr": 2},
                 {"f": d["revealAt"] + d["revealDur"], "slot": "flash_snap", "v": "shine", "w": 0.7, "pr": 1}]
 
+    def exposure(self, d, c: SegCtx):
+        return [[d["img"]["src"], d["revealAt"] + int(d["revealDur"] * 0.6), c.f1]]  # 上色过半才算"看清"
+
     def impacts(self, d, c: SegCtx):
         return []

@@ -6,6 +6,9 @@
   G-WAIT    纯文字站点"到站后只有标题、首条内容还没落座"的空等时长占比 ≤ waitMaxShare
   G-BEAT    相邻两次视觉事件（到站 / 条目落座 / 荧光笔 / 印章 / 推镜 / 炸开聚拢 / 挂件入场 / 有效镜头重瞄）间隔 ≤ beatMaxGapSec
   G-ASSET   clips/ 素材以 L1 身份上屏比例 ≥ assetMin（只进 L0 背景墙不算）
+            P6-A 新计划（plan.assetLayer）：有效 = 主展示 ≥ assetEffSec，或同屏陈列中被点名聚光 ≥ asset.focusSec（Logo 角标随宿主图计）；
+            分母 = clips/ + 无正当理由挪出 clips/ 的图（挪图凑数不再有用）
+  G-ASSET-KEEP（P6-A）受保护素材（主体唯一的图 / 主体唯一的 Logo·集装箱·产品图）100% 有效上屏 + 挪出 clips/ 审计 0 违规
 像素层（--video 成片或分块 MP4；--stills 关闭 L0 渲染的静帧目录）
   G-STILL   安全区内相邻采样帧差 < stillDiff 的最长连续静止 ≤ stillMaxSec
   G-DETAIL  安全区边缘密度均值 ≥ edgeMin
@@ -224,13 +227,35 @@ def plan_gates(plan, ep_dir, gate, detail):
     for nme in names:
         m[img_hash(clips / nme)] = nme  # P5.1：按内容哈希（与 Compiler.image 暂存名同式；复制期号目录不再 0/29）
         m.setdefault(hashlib.md5(str((clips / nme).resolve()).encode("utf-8")).hexdigest()[:8], nme)  # 兼容 P5 及以前按绝对路径暂存的旧计划
-    expo, spans = asset_exposure(st)
+    AL = plan.get("assetLayer")
+    foc = {} if AL else None
+    expo, spans = asset_exposure(st, foc)
     eff_f = G["assetEffSec"] * FPS
     used = {m[k] for k in expo if k in m}
-    eff = {m[k] for k, v in expo.items() if k in m and v >= eff_f}
+    if AL:  # P6-A：同屏陈列 + 点名聚光 ≥ focusSec 即有效；分母并上无正当理由挪出 clips/ 的图
+        import v2_assets as VA
+        foc_f = VA.AS["focusSec"] * FPS
+        eff = {m[k] for k, v in expo.items() if k in m and (v >= eff_f or foc.get(k, 0) >= foc_f)}
+        _e, _w, rows = VA.audit_screened(clips.parent)
+        strong = set(VA.AS["strongReasons"])
+        dodged = [r["file"] for r in rows if r["reason"] not in strong]
+        den = len(names) + len(dodged)
+        ratio = len(eff) / max(1, den)
+        gate.add("G-ASSET", f"素材有效上屏（主展示 ≥{G['assetEffSec']}s 或点名聚光 ≥{VA.AS['focusSec']}s，burst 飞散不计）{len(eff)}/{den}"
+                 f"{f'（含无正当理由挪出 clips/ 的 {len(dodged)} 张）' if dodged else ''} · 仅闪过 {len(used - eff)}", f"{ratio:.0%}", f"≥{G['assetMin']:.0%}", ratio >= G["assetMin"])
+        prot = AL.get("protected") or {}
+        lost = [n for n in prot if n in names and n not in eff]
+        gate.add("G-ASSET-KEEP", f"受保护素材有效上屏 {len(prot) - len(lost)}/{len(prot)} · 挪出 clips/ 审计违规 {len(_e)}", f"{len(lost) + len(_e)}", "0", not lost and not _e)
+        if lost or _e:
+            detail["asset_keep"] = [f"{n}（{prot[n]}）未有效上屏" for n in lost] + _e
+        if dodged:
+            detail["asset_dodged"] = dodged
+        detail["asset_focus_only"] = sorted(m[k] for k in foc if k in m and expo.get(k, 0) < eff_f and foc[k] >= foc_f)
+    else:
+        eff = {m[k] for k, v in expo.items() if k in m and v >= eff_f}
+        ratio = len(eff) / max(1, len(names))
+        gate.add("G-ASSET", f"素材有效上屏（主展示 ≥{G['assetEffSec']}s，burst 飞散不计）{len(eff)}/{len(names)} · 仅闪过 {len(used - eff)}", f"{ratio:.0%}", f"≥{G['assetMin']:.0%}", ratio >= G["assetMin"])
     flash = sorted(used - eff)
-    ratio = len(eff) / max(1, len(names))
-    gate.add("G-ASSET", f"素材有效上屏（主展示 ≥{G['assetEffSec']}s，burst 飞散不计）{len(eff)}/{len(names)} · 仅闪过 {len(flash)}", f"{ratio:.0%}", f"≥{G['assetMin']:.0%}", ratio >= G["assetMin"])
     detail["asset_unused"] = [x for x in names if x not in used]
     if flash:
         detail["asset_flash_only"] = flash
@@ -269,8 +294,9 @@ def vframes(p):
         return -1
 
 
-def asset_exposure(st):
-    """每张图的有效清晰露出帧数（按暂存名哈希）+ 图片主展示区间：证物从落定起 / mood 整站 / 挂件全貌起 / solo 图片子画面 / burst 只算聚拢后的核心图"""
+def asset_exposure(st, foc=None):
+    """每张图的有效清晰露出帧数（按暂存名哈希）+ 图片主展示区间：证物从落定起 / mood 整站 / 挂件全貌起 / solo 图片子画面 / burst 只算聚拢后的核心图。
+    P6-A：foc 给 dict 时另记点名聚光帧数（证物 spot 窗口 / 插件 expo 第 4 项 "focus"），Logo 角标从入场起随宿主图记主展示 + 聚光"""
     E, X = SPEC["evidence"], SPEC["exhibit"]
     expo, spans = {}, []
 
@@ -279,13 +305,34 @@ def asset_exposure(st):
             k = Path(src).stem
             expo[k] = expo.get(k, 0) + (b - a)
             spans.append((a, b))
+
+    def addf(src, a, b):
+        if foc is not None and b > a:
+            k = Path(src).stem
+            foc[k] = foc.get(k, 0) + (b - a)
     for s in st:
         d, prim = s["d"], s["prim"]
         t1, f1 = (s["t1"] if s["f0"] else 0), s["f1"]
         solo = s.get("rhythm") == "solo" and d.get("solo")
-        if prim == "evidence":
+        pl = s.get("plugin") or {}
+        if pl.get("expo") is not None:  # P6-A：插件站按插件自己声明的露出记账（Plugin.exposure），不再套降级原语规则
+            for x in pl["expo"]:
+                src, a, b = x[0], x[1], x[2]
+                if len(x) > 3 and x[3] == "focus":
+                    addf(src, max(a, t1), min(b, f1))
+                else:
+                    add(src, max(a, t1), min(b, f1))
+        elif prim == "evidence":
             for i, im in enumerate(d.get("imgs") or []):
                 add(im["src"], t1 - 10 + i * 6 + E["enterBy"][d.get("variant", "drop")], f1)
+                if foc is not None and isinstance(im.get("badge"), dict):
+                    add(im["badge"]["src"], im["badge"]["f"], f1)
+            for sp in d.get("spot") or [] if foc is not None else []:
+                for i in sp["i"]:
+                    im = (d.get("imgs") or [])[i]
+                    addf(im["src"], sp["f"], sp["to"])
+                    if isinstance(im.get("badge"), dict):
+                        addf(im["badge"]["src"], sp["f"], sp["to"])
         elif prim == "mood" and d.get("img"):
             add(d["img"]["src"], t1, f1)
         elif prim == "burst" and d.get("imgs"):
@@ -297,8 +344,12 @@ def asset_exposure(st):
                     pic = sh["img"] if isinstance(sh["img"], dict) else d.get("exhibit")
                     if pic:
                         add(pic["src"], sh["f"], seq[j + 1]["f"] if j + 1 < len(seq) else f1)
+                        if foc is not None and isinstance(pic.get("badge"), dict):  # P6-A：solo 子画面里的 Logo 角标
+                            add(pic["badge"]["src"], pic["badge"]["f"], seq[j + 1]["f"] if j + 1 < len(seq) else f1)
         elif d.get("exhibit"):
             add(d["exhibit"]["src"], d["exhibit"]["f"] + X["enter"], f1)
+        if foc is not None and isinstance((d.get("exhibit") or {}).get("badge"), dict) and not pl.get("expo") and not solo:  # solo 站挂件是子画面，不画角标
+            add(d["exhibit"]["badge"]["src"], d["exhibit"]["badge"]["f"], f1)
     return expo, spans
 
 

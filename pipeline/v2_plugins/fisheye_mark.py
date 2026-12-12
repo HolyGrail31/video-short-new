@@ -8,6 +8,7 @@ import re
 
 from v2_plugins import BasePlugin, SegCtx
 from v2_plugins._core import SPEC
+import v2_assets as VA  # P6-A 素材容纳层：4~6 格同屏陈列 / Logo 角标 / 点名聚光 / 低清安全（编译器装配进 d.imgs，本插件照单渲染）
 
 NUMS = re.compile(r"[+\-−]?\d+(?:\.\d+)?(?:万亿|亿元|亿|万|%|元|倍|股|点|天|美元|板)?")
 
@@ -38,11 +39,13 @@ def contain_in(r, size, top=False):
     return (x + (w - iw) / 2, y if top else y + (h - ih) / 2, iw, ih)
 
 
-def sheet_rects(n, area, land):
+def sheet_rects(n, area, land, imgs=None):
     """与 v2_compile.sheet_rects / Prims.sheetRects 同式"""
     x, y, w, h = area
     if n < 2:
         return [area]
+    if n >= 4:
+        return VA.justify_rects(imgs, area, SPEC["evidence"]["sheetPad"]) if imgs else VA.grid_rects(n, area, land)
     g = 32
     if n == 2:
         if land:
@@ -75,9 +78,11 @@ class Plugin(BasePlugin):
         E = SPEC["evidence"]
         A = c.A
         _bx, _by, bw, bh = c.box
-        imgs = (c.d.get("imgs") or [])[:3]
+        all_ = c.d.get("imgs") or []
+        asset = any(im.get("cap") for im in all_)  # 素材容纳层打开的新计划：证物纸带 cap（旧计划 / --no-plugins 不会走到插件）
+        imgs = all_[: (VA.AS["galleryMax"] if asset else 3)]
         land = A["w"] > A["h"]
-        side = land and len(imgs) == 1
+        side = land and (len(imgs) == 1 or len(imgs) >= 4)  # 与 v2_compile.ev_side 同式（P6-A 横屏 4~6 格陈列标题收左栏）
         if side:
             area = (bw * EV_SIDE, 0.0, bw * (1 - EV_SIDE), bh)
         else:
@@ -85,9 +90,23 @@ class Plugin(BasePlugin):
             area = (0.0, float(y0), bw, bh - y0)
         sp = E["sheetPad"]
         sheets = []
-        for im, r in zip(imgs, sheet_rects(len(imgs), area, land)):
-            ix, iy, iw, ih = contain_in((r[0] + sp, r[1] + sp, r[2] - 2 * sp, r[3] - 2 * sp), im["size"], top=not land)
-            sheets.append({"src": im["src"], "size": im["size"], "dark": bool(im.get("dark")), "rect": [round(ix, 2), round(iy, 2), round(iw, 2), round(ih, 2)]})
+        for k, (im, r) in enumerate(zip(imgs, sheet_rects(len(imgs), area, land, imgs))):
+            ix, iy, iw, ih = VA.cap_rect(contain_in((r[0] + sp, r[1] + sp, r[2] - 2 * sp, r[3] - 2 * sp), im["size"], top=not land), im["size"], im.get("cap"), not land)
+            sh = {"src": im["src"], "size": im["size"], "dark": bool(im.get("dark")), "rect": [round(ix, 2), round(iy, 2), round(iw, 2), round(ih, 2)]}
+            sh["_cell"] = (ix - sp, iy - sp, iw + 2 * sp, ih + 2 * sp, (im["cap"] * im["size"][0] / max(1.0, iw)) if im.get("cap") else None)
+            if isinstance(im.get("badge"), dict):
+                bw, bh = VA.badge_box(iw, ih, im["badge"]["size"])
+                sh["badge"] = {"src": im["badge"]["src"], "size": im["badge"]["size"], "w": bw, "h": bh, "f": int(c.t1 + 14 + 6 * k + VA.AS["badge"]["delay"])}
+            sheets.append(sh)
+        spots = []
+        for sp_ in c.d.get("spot") or []:  # P6-A 成组聚光：按本插件自己的版式重算倍率与锚点（ctx.box 坐标）
+            ix_ = [i for i in sp_["i"] if i < len(sheets)]
+            if ix_:
+                z, ox, oy = VA.spot_group([sheets[i]["_cell"] for i in ix_], area)
+                spots.append({"i": ix_, "f": sp_["f"], "to": sp_["to"], "z": z, "o": [ox, oy]})
+        for sh in sheets:
+            sh.pop("_cell", None)
+        self._spots = spots
         return sheets, sp, side
 
     def build(self, c: SegCtx):
@@ -117,8 +136,24 @@ class Plugin(BasePlugin):
             end_ = push["release"] if push else c.f1 - 8
             if items and end_ - at_ >= 30:
                 menu = {"f": int(at_), "items": items, "hi": 0}
+        # P6-A 双拱起：lens_shape = sphere 球面凸起 / cylinder 柱面弧形拱起 / auto（默认：按站序号交替，偶数站球面、奇数站柱面）；
+        # 柱面轴向按主图比例：宽图（≥1.25:1）沿水平方向弯（竖轴柱面），其余沿垂直方向弯
+        shape = str(c.opts.get("lens_shape") or "auto").lower()
+        if shape not in ("sphere", "cylinder"):
+            # auto：首个荧光笔框是长条（文字条 / 一整行，像素宽高比 ≥ 3）→ 柱面拱起；局部点位 → 球面凸起；没有框时按站序号交替
+            if marks:
+                bw_, bh_ = marks[0]["box"][2] * img["size"][0], marks[0]["box"][3] * img["size"][1]
+                shape = "cylinder" if bw_ / max(1e-6, bh_) >= 3 else "sphere"
+            else:
+                shape = "sphere" if c.k % 2 == 0 else "cylinder"
+        iw_, ih_ = img["size"]
+        axis = "x" if iw_ / max(1, ih_) >= 1.25 else "y"
+        if push and shape == "cylinder":
+            push["k"] = 1.8  # 柱面只沿一个方向弯，同样的视觉拱起量需要更大的系数
         return {
-            "img": {"src": img["src"], "size": img["size"], "dark": img["dark"]},
+            "shape": shape, "axis": axis, "frameless": bool(c.opts.get("frameless", False)),
+            "img": dict({"src": img["src"], "size": img["size"], "dark": img["dark"]}, **({"badge": img["badge"]} if img.get("badge") else {})),
+            **({"spot": self._spots} if self._spots else {}),
             "rect": img["rect"], "pad": sp, "sheets": sheets[1:], "side": side,
             "headW": round(c.box[2] * EV_SIDE - 30, 1) if side else None,
             "landAt": int(land), "fullAt": int(full), "push": push, "marks": marks, "menu": menu,
@@ -143,6 +178,17 @@ class Plugin(BasePlugin):
         if d["menu"]:
             ev.append({"f": d["menu"]["f"], "slot": "mech_tick", "pr": 1})
         return ev
+
+    def exposure(self, d, c: SegCtx):
+        out = [[d["img"]["src"], d["landAt"], c.f1]] + [[sh["src"], d["landAt"] + 6 * (k + 1), c.f1] for k, sh in enumerate(d.get("sheets") or [])]
+        allsh = [d["img"]] + list(d.get("sheets") or [])
+        out += [[sh["badge"]["src"], sh["badge"]["f"], c.f1] for sh in allsh if sh.get("badge")]  # P6-A Logo 角标随宿主图
+        for sp_ in d.get("spot") or []:  # P6-A 点名聚光窗口（第 4 项 "focus"）
+            for i in sp_["i"]:
+                out.append([allsh[i]["src"], sp_["f"], sp_["to"], "focus"])
+                if allsh[i].get("badge"):
+                    out.append([allsh[i]["badge"]["src"], sp_["f"], sp_["to"], "focus"])
+        return out
 
     def impacts(self, d, c: SegCtx):
         return []

@@ -7,11 +7,14 @@ import { Easing, Img, cancelRender, continueRender, delayRender, staticFile, use
 import SPEC from './v2_spec.json';
 import { World, toneWorld } from './theme';
 import { Lens, LensState } from './Lens';
+import { Drift, driftAllowed, driftQuiet } from './plugins/_core/drift';
+import { Badge, V2Badge, V2Spot, capRect, gridRects, justifyRects, spotAt, spotOrigin, spotStyle } from './media';
 import { Rect, clamp01, grow, lerp, pop, ramp, rollText, slam } from './world';
 
 export type AspectKey = '16:9' | '9:16' | '3:4';
 export type AspectSpec = (typeof SPEC.aspects)['16:9'];
-export type V2Image = { src: string; size: [number, number]; dark: boolean; keep?: number[][] };
+/** P6-A 素材容纳层：cap = 最大放大倍率（低清安全）· ent = 主体 · badge = 同主体 Logo 角标（编译器给定宽高） */
+export type V2Image = { src: string; size: [number, number]; dark: boolean; keep?: number[][]; cap?: number; ent?: string; badge?: V2Badge };
 export type V2Mark = { f: number; box: [number, number, number, number]; focus?: [number, number] };
 export type StationData = {
   id: string; seg: string; prim: string;
@@ -60,8 +63,9 @@ const portrait = (A: AspectSpec) => A.h > A.w;
 const settleY = (A: AspectSpec, h: number, used: number) => Math.max(0, (h - used) * (portrait(A) ? 0.38 : 0.3));
 export const notesCols = (n: number, A: AspectSpec) => (A.w > A.h ? (n <= 3 ? n : n === 4 ? 2 : 3) : A.h / A.w > 1.5 ? 1 : n <= 2 ? 1 : 2);
 /** 证物纸排布（与 v2_compile.sheet_rects 同式）：2~3 张横屏并列 / 竖屏纵排（P5.1：evidence 最多 3 张） */
-export const sheetRects = (n: number, area: Rect, A: AspectSpec): Rect[] => {
+export const sheetRects = (n: number, area: Rect, A: AspectSpec, imgs?: V2Image[]): Rect[] => {
   if (n < 2) return [area];
+  if (n >= 4) return imgs ? justifyRects(imgs, area, SPEC.evidence.sheetPad) : gridRects(n, area, A.w > A.h); // P6-A：4~6 格按图片比例紧排（等高行，与 v2_assets.justify_rects 同式）
   const g = 32;
   const { x, y, w, h } = area;
   if (n === 2)
@@ -86,7 +90,7 @@ export const containIn = (r: Rect, size: [number, number], top = false): Rect =>
 };
 /** 横屏单证物：标题收进左栏，证物吃满整个内容高度（与 v2_compile.evidence_area 同一公式） */
 export const EV_SIDE = 0.25;
-export const evSide = (A: AspectSpec, n: number) => A.w > A.h && n === 1;
+export const evSide = (A: AspectSpec, n: number) => A.w > A.h && (n === 1 || n >= 4); // P6-A：横屏 4~6 格同屏陈列同样标题收左栏
 
 // ───────────── 公共小件 ─────────────
 const nowrap: React.CSSProperties = { whiteSpace: 'nowrap', lineHeight: 1.12 };
@@ -779,7 +783,7 @@ const LensImage: React.FC<{ s: StationData; img: V2Image; r: Rect; th: World; f:
 };
 
 export const evidenceArea = (s: StationData, A: AspectSpec, n: number): Rect => {
-  const { w, h } = contentBox(s, A, false);
+  const { w, h } = contentBox(s, A, n >= 4); // P6-A：4~6 格同屏陈列让出 9:16 右侧交互区（与 v2_compile.evidence_area 同式）
   if (evSide(A, n)) return { x: w * EV_SIDE, y: 0, w: w * (1 - EV_SIDE), h };
   const y0 = headH(A) + 10;
   return { x: 0, y: y0, w, h: h - y0 };
@@ -789,7 +793,9 @@ const Evidence: React.FC<P> = (p) => {
   const { s, th, A, f } = p;
   const imgs: V2Image[] = s.d.imgs || [];
   const side = evSide(A, imgs.length);
-  const sheets = sheetRects(imgs.length, evidenceArea(s, A, imgs.length), A);
+  const area = evidenceArea(s, A, imgs.length);
+  const sheets = sheetRects(imgs.length, area, A, imgs);
+  const spots: V2Spot[] | undefined = s.d.spot;
   const variant: string = s.d.variant || 'drop';
   const E = SPEC.evidence;
   let firstBottom = 0;
@@ -820,19 +826,20 @@ const Evidence: React.FC<P> = (p) => {
         } else {
           tr = `translateY(${lerp(-46, 0, k).toFixed(2)}px) rotate(${lerp(-3, i ? 0.5 : -0.5, k).toFixed(3)}deg) scale(${breathe.toFixed(4)})`;
         }
-        const inner = containIn({ x: E.sheetPad, y: E.sheetPad, w: r.w - 2 * E.sheetPad, h: r.h - 2 * E.sheetPad }, img.size, portrait(A));
+        const inner = capRect(containIn({ x: E.sheetPad, y: E.sheetPad, w: r.w - 2 * E.sheetPad, h: r.h - 2 * E.sheetPad }, img.size, portrait(A)), img.size, img.cap, portrait(A));
         const sheet = { x: r.x + inner.x - E.sheetPad, y: r.y + inner.y - E.sheetPad, w: inner.w + 2 * E.sheetPad, h: inner.h + 2 * E.sheetPad };
         const useLens = i === 0 && (s.d.marks || []).length > 0;
         if (i === 0) firstBottom = r.y + inner.y + inner.h + E.sheetPad;
         return (
           <div key={i} style={{ position: 'absolute', left: sheet.x, top: sheet.y, width: sheet.w, height: sheet.h, opacity: op, transform: tr, transformOrigin: origin, transformStyle: 'preserve-3d' }}>
-            <div style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden' }}>
+            <div style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden', ...(spots ? spotStyle(spotAt(f, spots, i), th, spotOrigin(sheet, area), sheet) : {}) }}>
               <div style={{ position: 'absolute', inset: 0, background: th.paper, borderRadius: 6, boxShadow: `0 28px 60px ${th.shadow}`, border: `1px solid ${th.paperLine}` }} />
               {useLens ? (
                 <LensImage s={s} img={img} r={{ x: E.sheetPad, y: E.sheetPad, w: inner.w, h: inner.h }} th={th} f={f} />
               ) : (
                 <Img src={staticFile(img.src)} style={{ position: 'absolute', left: E.sheetPad, top: E.sheetPad, width: inner.w, height: inner.h, objectFit: 'contain' }} />
               )}
+              {img.badge ? <Badge b={img.badge} f={f} th={th} x={E.sheetPad + SPEC.asset.badge.inset} y={E.sheetPad + SPEC.asset.badge.inset} hi={spots ? spotAt(f, spots, i).focus : 0} /> : null}
             </div>
             {variant === 'flip' && flipDeg > 90 ? <CardBack th={th} A={A} title={s.kicker || '证物'} w={sheet.w} h={sheet.h} /> : null}
           </div>
@@ -1139,6 +1146,7 @@ const Solo: React.FC<P> = (p) => {
             <div style={{ position: 'absolute', left: r.x - 10, top: r.y - 10, width: r.w + 20, height: r.h + 20, opacity: clamp01(k * 3), transform: `scale(${lerp(1.05, 1, k).toFixed(4)})` }}>
               <div style={{ position: 'absolute', inset: 0, background: th.paper, borderRadius: 6, boxShadow: `0 24px 60px ${th.shadow}` }} />
               <Img src={staticFile(pic.src)} style={{ position: 'absolute', left: 10, top: 10, width: r.w, height: r.h, objectFit: 'contain' }} />
+              {pic.badge ? <Badge b={pic.badge} f={f} th={th} x={10 + SPEC.asset.badge.inset} y={10 + SPEC.asset.badge.inset} /> : null}
             </div>
           );
         })() : null}
@@ -1208,6 +1216,7 @@ const Exhibit: React.FC<P> = ({ s, th, A, f }) => {
     <div style={{ position: 'absolute', left: sheet.x, top: sheet.y, width: sheet.w, height: sheet.h, opacity: clamp01(k * 1.6), transform: `perspective(1600px) translate3d(${lerp(land ? r.w * 0.28 : 0, 0, k).toFixed(2)}px, ${lerp(land ? 0 : -r.h * 0.2, 0, k).toFixed(2)}px, 0) rotateY(${(land ? ry : 0).toFixed(3)}deg) rotateX(${(land ? 0 : -ry * 0.5).toFixed(3)}deg) rotateZ(${lerp(4, 0.8, k).toFixed(3)}deg) scale(${sc.toFixed(4)})`, transformOrigin: land ? '100% 50%' : '50% 0%' }}>
       <div style={{ position: 'absolute', inset: 0, background: th.paper, borderRadius: 6, boxShadow: `0 34px 70px ${th.shadow}, 0 0 0 1px ${th.paperLine}` }} />
       <Img src={staticFile(img.src)} style={{ position: 'absolute', left: sp, top: sp, width: inner.w, height: inner.h, objectFit: 'contain' }} />
+      {(img as V2Image).badge ? <Badge b={(img as V2Image).badge as V2Badge} f={f} th={th} x={sp + SPEC.asset.badge.inset} y={sp + SPEC.asset.badge.inset} /> : null}
       {sweep > 0 && sweep < 1 ? (
         <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', borderRadius: 6, pointerEvents: 'none' }}>
           <div style={{ position: 'absolute', top: '-30%', height: '160%', width: '22%', left: `${lerp(-30, 120, sweep).toFixed(2)}%`, transform: 'rotate(14deg)', background: 'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.28) 50%, rgba(255,255,255,0) 100%)' }} />
@@ -1228,7 +1237,18 @@ export const StationView: React.FC<{ s: StationData; th: World; A: AspectSpec; p
   const cb = contentBox(s, A, false); // 挂件时包裹层只占文字区（verdict 纸面等 inset:0 背景不会铺到挂件底下）
   const W = s.rect.w - 2 * PAD;
   const H = s.rect.h - 2 * PAD;
-  const body = (
+  // P6-A 全局微呼吸（plugins.drift.builtin）：只给内置原语站点、落定后（t1 + 入场）才淡入；推镜期平滑归零；9:16 靠交互区关闭。
+  // 插件站点由插件自己决定漂移（pluginBody 存在时不包）。整块内容盒半径大 → drift 自动压幅，文字位移 ≤ maxPxPerFrame。
+  const breathe = SPEC.plugins.drift.builtin && !pluginBody;
+  const wrap = (node: React.ReactNode) =>
+    breathe ? (
+      <Drift f={f} o={{ seed: `${s.id}:builtin`, R: Math.hypot(W, H) / 2, start: s.t1 + 24, quiet: driftQuiet(s), on: driftAllowed(A, { x: 0, y: 0, w: W - A.rightReserve, h: H }) }} style={{ position: 'absolute', left: 0, top: 0, width: W, height: H }}>
+        {node}
+      </Drift>
+    ) : (
+      node
+    );
+  const body0 = (
     <>
       <div style={{ position: 'absolute', left: 0, top: dy, width: ex && A.w > A.h ? cb.w : '100%', height: cb.h }}>
         <C s={s} th={th} A={A} f={f} />
@@ -1237,6 +1257,7 @@ export const StationView: React.FC<{ s: StationData; th: World; A: AspectSpec; p
       {ex ? <Exhibit s={s} th={th} A={A} f={f} /> : null}
     </>
   );
+  const body = wrap(body0);
   // P4 9:16 内容盒内特写：相机保持中景，站点内容在自身内容盒（右缘 = 交互区左缘之内）里裁切放大，特写与文字永不进交互区；出血 mood 只推照片层（见 Mood）
   const inn = s.prim === 'mood' && s.d?.img?.bleed ? null : innerAt(s, f);
   if (inn && inn.iz > 1.001) {

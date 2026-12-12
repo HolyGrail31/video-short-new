@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "pipeline"))
 from semantic_pass import _clean, image_size  # noqa: E402  (与 V10 同一套清洗 / PIL 预读)
 import v2_plugins  # noqa: E402  P6-0 插件管道：registry.json + pipeline/v2_plugins/<id>.py 自动加载 + 点菜调度
+import v2_assets as VA  # noqa: E402  P6-A 素材容纳层：素材保全 / 同屏陈列 / Logo 配对 / 点名聚光 / 低清安全
 
 SPEC = json.loads((ROOT / "studio" / "src" / "v2" / "v2_spec.json").read_text(encoding="utf-8"))
 FPS = int(SPEC["fps"])
@@ -92,11 +93,13 @@ def notes_cols(n, A):
     return 1 if A["h"] / A["w"] > 1.5 else (1 if n <= 2 else 2)
 
 
-def sheet_rects(n, area, A):
+def sheet_rects(n, area, A, imgs=None):
     """证物纸排布（与 Prims.tsx sheetRects 同式）：1 张整块；2~3 张横屏并列 / 竖屏纵排（P5.1：evidence 最多 3 张）"""
     x, y, w, h = area
     if n < 2:
         return [area]
+    if n >= 4:  # P6-A 素材容纳层：4~6 格同屏陈列（只有素材容纳层打开时才会出现 ≥4 张）——按图片比例紧排（等高行）
+        return VA.justify_rects(imgs, area, SPEC["evidence"]["sheetPad"]) if imgs else VA.grid_rects(n, area, A["w"] > A["h"])
     g = 32
     if n == 2:
         if A["w"] > A["h"]:
@@ -127,6 +130,11 @@ def contain_in(r, size, top=False):
     return (x + (w - iw) / 2, y if top else y + (h - ih) / 2, iw, ih)
 
 
+def contain_img(r, im, top=False):
+    """contain + P6-A 低清安全（im.cap = 最大放大倍率；无 cap = 旧行为）——与 Prims.tsx capRect(containIn(...)) 同式"""
+    return VA.cap_rect(contain_in(r, im["size"], top), im["size"], im.get("cap"), top)
+
+
 def flow_badge(A):
     return round(A["type"]["body"] * 1.3)
 
@@ -146,11 +154,12 @@ EV_SIDE = 0.25
 
 
 def ev_side(A, n):
-    return A["w"] > A["h"] and n == 1
+    """横屏单证物 / P6-A 横屏 4~6 格同屏陈列：标题收进左栏，证物吃满整个内容高度（横屏内容区矮，2×2 网格放在标题下面会只剩一半高）"""
+    return A["w"] > A["h"] and (n == 1 or n >= 4)
 
 
 def evidence_area(A, n):
-    w, h = content_box(A, False)
+    w, h = content_box(A, n >= 4)  # P6-A：4~6 格同屏陈列让出 9:16 右侧交互区（右缘 ≤ zone.x − 8），点名聚光的格子不钻到点赞按钮下面
     if ev_side(A, n):
         return (w * EV_SIDE, 0, w * (1 - EV_SIDE), h)
     y0 = head_h(A) + 10
@@ -525,8 +534,8 @@ def l1_geom(st, A, v=4):
         head()
         sp = SPEC["evidence"]["sheetPad"]
         for i, im in enumerate(imgs):
-            r = sheet_rects(len(imgs), evidence_area(A, len(imgs)), A)[i]
-            ix, iy, iw, ih = contain_in((r[0] + sp, r[1] + sp, r[2] - 2 * sp, r[3] - 2 * sp), im["size"], A["h"] > A["w"])
+            r = sheet_rects(len(imgs), evidence_area(A, len(imgs)), A, imgs)[i]
+            ix, iy, iw, ih = contain_img((r[0] + sp, r[1] + sp, r[2] - 2 * sp, r[3] - 2 * sp), im, A["h"] > A["w"])
             els.append(((ix - sp, iy - sp, iw + 2 * sp, ih + 2 * sp), t1))
     else:  # burst：多图飞散吃满内容盒
         wf, hf = content_box(A, False)
@@ -1194,7 +1203,7 @@ def split_phrase(text):
 
 
 class Compiler:
-    def __init__(self, episode, aspect=None, world=None, stage=True, presenter=True, plugins=True):
+    def __init__(self, episode, aspect=None, world=None, stage=True, presenter=True, plugins=True, asset_layer=True):
         self.ep = (ROOT / episode).resolve() if not Path(episode).is_absolute() else Path(episode)
         self.errors, self.warns, self.log = [], [], []
         self.grid = json.loads((self.ep / "timeline_grid.json").read_text(encoding="utf-8"))
@@ -1225,6 +1234,10 @@ class Compiler:
             pass
         self.keep_templates = kt
         self._imgcache = {}
+        # P6-A 素材容纳层：--no-plugins（旧基线回归模式）/ --no-asset-layer / v2_spec.asset.enabled=false 整层关闭 → 与 P6-0 计划逐字节一致
+        self.asset_on = bool(plugins and asset_layer and (SPEC.get("asset") or {}).get("enabled", True))
+        self.decl_ents = VA.declared_entities(self.ep) if self.asset_on else []
+        self.asset_log = {"gallery": [], "badges": [], "overflow": [], "spots": 0}
         self.menu = v2_plugins.Menu(self, plugins=plugins)  # P6-0 点菜调度（无点菜 + 无外部插件时对 plan 零改动；--no-plugins = 一键回退 P5.1 行为）
 
     # ── P6-A 点菜文件 ──
@@ -1397,7 +1410,7 @@ class Compiler:
         lines = [ln for ln in T.lines if _clean(ln.get("text", ""))]
         C = {}
         if ev_imgs:
-            C["evidence"] = {"imgs": ev_imgs[:3], "marks_decl": u.get("marks") or []}
+            C["evidence"] = {"imgs": self.pack_cells(sid, ev_imgs) if self.asset_on else ev_imgs[:3], "marks_decl": u.get("marks") or []}
         if num_items:
             C["notes"] = {"items": num_items}
         if len(num_items) >= 2 and (CONTRAST_W.search(seg.get("text", "")) or u.get("left")):
@@ -1452,7 +1465,7 @@ class Compiler:
                 C["burst"] = {"imgs": gb[:6], "core": 0, "gather_cue": u.get("gather") or (lines[-1]["text"] if lines else None), "_explicit": True}
             got = got + [i for i in imgs if i not in got]  # 本段对齐但没写进 images 的图也回到本站证物
             if got:
-                C["evidence"] = {"imgs": got[:3], "marks_decl": u.get("marks") or [], "_explicit": True}
+                C["evidence"] = {"imgs": self.pack_cells(sid, got, True) if self.asset_on else got[:3], "marks_decl": u.get("marks") or [], "_explicit": True}
                 C["mood"] = {"img": got[0], "_explicit": True}
         return C, title, kicker, sub, tier
 
@@ -1590,6 +1603,8 @@ class Compiler:
             "theme": self.world, "wall": self.wall_pools(stations, assets), "assets": assets, "primsV": 4,
         }
         self.menu.annotate(plan)
+        if self.asset_on:
+            self.asset_guard(plan)
         self.gates(plan, pre)
         self.p4_gates(plan, pre)
         self.menu.gates(plan)  # P6-0 插件门禁：注册 / slots / 层级频控 / GL 预算 / 可绘制区 / 9:16 交互区
@@ -1689,6 +1704,8 @@ class Compiler:
             corpus = " ".join(bits)
             seg_txt = p["seg"].get("text", "")
             for n in names:
+                if self.asset_on and n in self._logo_hosted():  # P6-A：有同主体实拍图的 Logo 只做角标，不抢挂件位
+                    continue
                 core = re.sub(r"东财|STOCK|INDEX|\d{6}", "", re.sub(r"^\d+_", "", Path(n).stem))
                 a_ = self._lcs(core, corpus)
                 s1 = len(a_) if len(a_) >= X["minLcs"] and self._cjk(a_) >= 2 else 0
@@ -1729,10 +1746,122 @@ class Compiler:
         mf = self.A["minFont"]
         return any(t[0] and fit_font(t[0], t[1], t[2]) < mf for t in p["texts"])
 
+    # ── P6-A 素材容纳层（同屏陈列 / Logo 配对 / 点名聚光 / 低清安全 / 素材保全） ──
+    def pack_cells(self, sid, imgs, explicit=False):
+        cells, over = VA.pack(imgs, self.decl_ents)
+        if over:
+            self.asset_log["overflow"].append(f"{sid}:{[c['file'][:14] for c in over]}")
+            self.warns.append(f"{sid}: 同屏陈列超过 {VA.AS['galleryMax']} 格，{[c['file'][:14] for c in over]} 交给素材回家 / 挂件 / solo 子画面")
+        return cells
+
+    def spot_order(self, ctx, imgs):
+        """点名时刻：每格主体（含 2 字以上短名）在本段字幕里第一次出现的帧；首图（主图 / 荧光笔所在）不动，其余按点名先后排，让阅读顺序跟口播走"""
+        T = ctx["T"]
+
+        def first(im):
+            for sn in VA.short_names(im.get("ent") or ""):
+                if len(sn) >= 2:
+                    f = T.cue(sn)
+                    if f is not None:
+                        return f - LEAD
+            return None
+        fs = [first(im) for im in imgs]
+        if len(imgs) > 2:
+            order = [0] + sorted(range(1, len(imgs)), key=lambda i: (fs[i] is None, fs[i] or 0, i))
+            imgs, fs = [imgs[i] for i in order], [fs[i] for i in order]
+        return imgs, fs
+
+    def dress_evidence(self, sid, ctx, d, imgs, fs, f1):
+        """证物纸 P6-A 装配：① 同主体 Logo 角标几何（与 media.tsx Badge 同源，宽高由编译器给定）② 点名聚光窗口 spot [{i: [格], f, to}]——
+        同主体多格一起亮；窗口 = 点名帧 → 下一个点名 / focusHoldSec / 站尾 8 帧；少于 2 个主体被点名时不聚光（单主体证物照旧）"""
+        A, E, B = self.A, SPEC["evidence"], VA.AS["badge"]
+        n = len(imgs)
+        sheets = sheet_rects(n, evidence_area(A, n), A, imgs)
+        sp = E["sheetPad"]
+        land0 = ctx["t1"] - 10 + E["enterBy"][d.get("variant", "drop")]
+        area = evidence_area(A, n)
+        cellr = []
+        for i, (im, dd) in enumerate(zip(imgs, d["imgs"])):
+            r = sheets[i]
+            inner = contain_img((r[0] + sp, r[1] + sp, r[2] - 2 * sp, r[3] - 2 * sp), im, A["h"] > A["w"])
+            cellr.append((inner[0] - sp, inner[1] - sp, inner[2] + 2 * sp, inner[3] + 2 * sp, (im["cap"] * im["size"][0] / max(1.0, inner[2])) if im.get("cap") else None))
+            if im.get("badge"):
+                bw, bh = VA.badge_box(inner[2], inner[3], im["badge"]["size"])
+                dd["badge"] = {"src": im["badge"]["src"], "size": im["badge"]["size"], "w": bw, "h": bh, "f": int(land0 + i * 6 + B["delay"])}
+                self.asset_log["badges"].append(f"{im['badge']['file'][:12]}→{im['file'][:12]}")
+        by_ent = {}
+        for i, (im, f) in enumerate(zip(imgs, fs)):
+            if f is not None:
+                g = by_ent.setdefault(im.get("ent") or im["file"], [f, []])
+                g[1].append(i)
+        cand = sorted((max(f, land0 + max(ix) * 6 + 4), ix) for f, ix in by_ent.values())
+        if len(cand) >= 2 and n >= 2:
+            hold = int(VA.AS["focusHoldSec"] * FPS)
+            spots = []
+            for j, (f, ix) in enumerate(cand):
+                nxt = cand[j + 1][0] if j + 1 < len(cand) else f1 - 8
+                to = int(min(nxt, f + hold, f1 - 8))
+                if to - f >= 6:
+                    spots.append({"i": ix, "f": int(f), "to": to})
+            if len(spots) >= 2:
+                for sp_ in spots:  # 成组聚光：整组同倍率、同锚点放大（小格弹到一眼看清，相邻格不互压，永不越出陈列区）
+                    z, ox, oy = VA.spot_group([cellr[i] for i in sp_["i"]], area)
+                    sp_["z"], sp_["o"] = z, [ox, oy]
+                d["spot"] = spots
+                self.asset_log["spots"] += len(spots)
+        if n >= 4:
+            self.asset_log["gallery"].append(f"{sid}×{n}格")
+
+    def logo_for(self, sid, im, u):
+        """挂件 / mood 的同主体 Logo：只在本段叙事稿 images + 本段对齐图里找（不跨段借图）"""
+        e = VA.entity_of(im["file"], self.decl_ents)
+        for nm in dict.fromkeys((u.get("images") or []) + self.seg_images.get(sid, [])):
+            if nm != im["file"] and VA.kind_of(nm) == "logo" and VA.entity_of(nm, self.decl_ents) == e:
+                lg = self.image(nm)
+                if lg:
+                    return lg
+        return None
+
+    def _logo_hosted(self):
+        """本期有同主体非 Logo 图的 Logo 文件集合（这些 Logo 走角标）"""
+        if not hasattr(self, "_lh"):
+            cls = VA.classify(self.clip_names(), self.decl_ents)
+            ents = {e for e, k in cls.values() if k != "logo"}
+            self._lh = {n for n, (e, k) in cls.items() if k == "logo" and e in ents}
+        return self._lh
+
+    def all_srcs(self, stations, plugins=False):
+        """站点上屏的全部图片 src（主图 / 证物格 / 挂件 + P6-A 角标；plugins=True 时再并上插件 expo 声明的图）"""
+        out = set()
+        for s in stations:
+            d = s["d"]
+            for im in (d.get("imgs") or []) + [x for x in (d.get("img"), d.get("exhibit")) if x]:
+                out.add(im["src"])
+                if isinstance(im.get("badge"), dict):
+                    out.add(im["badge"]["src"])
+            if plugins:
+                for x in (s.get("plugin") or {}).get("expo") or []:
+                    out.add(x[0])
+        return out
+
+    def asset_guard(self, plan):
+        """G-ASSET-KEEP（编译期）：受保护素材必须进 L1；_clips_screened_out/ 审计（受保护素材只认 user / wrong_subject / corrupt）"""
+        names = self.clip_names()
+        prot, cls = VA.protected_set(names, self.decl_ents)
+        l1 = set(plan["assets"]["l1_files"])
+        miss = [n for n in prot if n not in l1]
+        for n in miss:
+            self.errors.append(f"G-ASSET-KEEP: 受保护素材 {n}（{prot[n]}）没有任何站点上屏 → 写进该主体口播段的 narrative images（同屏陈列 ≤{VA.AS['galleryMax']} 格，Logo 自动配对角标）")
+        e_, w_, rows = VA.audit_screened(self.ep)
+        self.errors += e_
+        self.warns += w_
+        plan["assetLayer"] = {"v": 1, "protected": prot, "entities": {n: list(cls[n]) for n in names}, "screened": rows,
+                              "gallery": self.asset_log["gallery"], "badges": self.asset_log["badges"], "spots": self.asset_log["spots"]}
+
     def home_backfill(self, pre, stations):
         """P5.1 素材回家：剔除跨段错配后，对齐到某段却没在任何站上屏的图 → 回到它自己对齐段的站：
         文字站（无挂件）挂成证物挂件、证物站（无数字便签）补进证物纸（≤3 张）；重排后放不下就撤回并告警"""
-        shown = lambda: {im["src"] for s in stations for im in (s["d"].get("imgs") or []) + [x for x in (s["d"].get("img"), s["d"].get("exhibit")) if x]}  # noqa: E731
+        shown = lambda: self.all_srcs(stations)  # noqa: E731
         by_seg = {p["seg"]["seg_id"]: k for k, p in enumerate(pre)}
         back, miss = [], []
         for sid, names in self.seg_images.items():
@@ -1757,9 +1886,9 @@ class Compiler:
                         continue
                     stations[k] = st
                     back.append(f"{nm[:14]}→{stations[k]['id']}挂件")
-                elif p["prim"] == "evidence" and not stations[k]["d"].get("notes") and len(p["C"]["evidence"]["imgs"]) < 3:
+                elif p["prim"] == "evidence" and not stations[k]["d"].get("notes") and len(p["C"]["evidence"]["imgs"]) < (VA.AS["galleryMax"] if self.asset_on else 3):
                     old = list(p["C"]["evidence"]["imgs"])
-                    p["C"]["evidence"]["imgs"] = old + [im]
+                    p["C"]["evidence"]["imgs"] = self.pack_cells(sid, old + [im]) if self.asset_on else old + [im]
                     st = self.build(k, p)
                     if len(self.errors) > e0:
                         del self.errors[e0:]
@@ -1919,6 +2048,11 @@ class Compiler:
             shots.sort(key=lambda x: x["f"])
             # P5 / P5.1：挂件图 + 本段对齐但全片未上屏的图，各作为一个独立满屏子画面，插进最长空档（守有效露出 ≥ soloImgMin；contain 零裁切）
             pics = ([{k_: d["exhibit"][k_] for k_ in ("src", "size", "file")}] if d.get("exhibit") else [])
+            if pics and self.asset_on and isinstance(d["exhibit"].get("badge"), dict):  # P6-A：solo 子画面里挂件图照样带同主体 Logo 角标
+                rr = solo_img_rect(A, solo_geom(A, CW, CH), CW, pics[0]["size"])
+                bw, bh = VA.badge_box(rr[2], rr[3], d["exhibit"]["badge"]["size"])
+                pics[0]["badge"] = {"src": d["exhibit"]["badge"]["src"], "size": d["exhibit"]["badge"]["size"], "w": bw, "h": bh, "f": 0}
+                self._used_srcs.add(d["exhibit"]["badge"]["src"])
             for nm_ in self.seg_images.get(st["seg"], []):
                 im_ = self.image(nm_)
                 if im_ and im_["src"] not in self._used_srcs and len(pics) < 3:
@@ -1929,10 +2063,13 @@ class Compiler:
                 edges = [t1] + [sh["f"] for sh in shots] + [st["f1"]]
                 j = max(range(len(edges) - 1), key=lambda q: edges[q + 1] - edges[q])
                 gap = edges[j + 1] - edges[j]
+                need_f = S["soloImgMin"] + (4 if pic.get("badge") else 0)  # P6-A：带角标的子画面多留 4 帧给角标入场（角标同样要 ≥ soloImgMin）
                 if gap < need_f + 6:
                     self.warns.append(f"{st['id']}: solo 图片子画面 {pic['file']} 放不下（最长空档 {gap}f < {need_f + 6}f）")
                     continue
                 fi = int(edges[j] if j == 0 else edges[j] + max(6, min(gap * 0.4, gap - need_f)))
+                if pic.get("badge"):
+                    pic["badge"]["f"] = fi + 4
                 shots.append({"f": fi, "img": pic, "big": "", "small": ""})
                 shots.sort(key=lambda x: x["f"])
             d["solo"] = shots
@@ -2262,6 +2399,11 @@ class Compiler:
     # ── P1：素材利用率 + L0 素材墙 ──
     def asset_stats(self, stations):
         s2f = {v["src"]: v["file"] for v in self._imgcache.values() if v}
+        if self.asset_on:  # P6-A：角标 / 插件 expo 声明的图也算 L1 上屏
+            names = self.clip_names()
+            got = {s2f[x] for x in self.all_srcs(stations, plugins=True) if x in s2f}
+            l1 = [n for n in names if n in got]
+            return {"clips": len(names), "l1": len(l1), "ratio": round(len(l1) / max(1, len(names)), 3), "unused": [n for n in names if n not in l1], "l1_files": l1}
         l1 = []
         for s in stations:
             d = s["d"]
@@ -2316,6 +2458,13 @@ class Compiler:
         head = lambda reserve=True: p["texts"].append((p["title"], T_["h2"], content_box(A, reserve, bool(exh))[0], "title", True, True, None, None))  # noqa: E731
         if exh_d:
             st["d"]["exhibit"] = {"src": exh_d["src"], "size": exh_d["size"], "dark": exh_d["dark"], "f": int(max(0, ctx["t1"] - 8)), "file": exh_d["file"]}
+            lg = self.logo_for(sid, exh_d, p["u"]) if self.asset_on else None
+            if lg:  # P6-A：挂件实拍图 + 同主体 Logo 角标（成对展示，不另占版面）
+                spx = SPEC["evidence"]["sheetPad"]
+                er = exhibit_rect(A, exh_d["size"])
+                bw, bh = VA.badge_box(er[2] - 2 * spx, er[3] - 2 * spx, lg["size"])
+                st["d"]["exhibit"]["badge"] = {"src": lg["src"], "size": lg["size"], "w": bw, "h": bh, "f": int(st["d"]["exhibit"]["f"] + SPEC["exhibit"]["enter"] + VA.AS["badge"]["delay"])}
+                self.asset_log["badges"].append(f"{lg['file'][:12]}→挂件{exh_d['file'][:12]}")
         lastf = [ctx["t1"] - 4 - 8]
 
         def fr(cue, label, fb_step=24, explicit=ex):
@@ -2455,11 +2604,14 @@ class Compiler:
             p["texts"] += [(p["title"], T_["h1"], tw, "title", True, True, None, None), (p["sub"], T_["body"] * 1.1, tw, "sub", True, True, None, None)]
         elif prim == "evidence":
             imgs = data["imgs"]
+            fs = None
+            if self.asset_on:
+                imgs, fs = self.spot_order(ctx, imgs)
             if ev_side(A, len(imgs)):
                 p["texts"].append((p["title"], T_["h2"], CWf * EV_SIDE - 30, "title", True, True, None, None))
             else:
                 head(False)
-            d["imgs"] = [{k_: im[k_] for k_ in ("src", "size", "dark", "keep")} for im in imgs]
+            d["imgs"] = [dict({k_: im[k_] for k_ in ("src", "size", "dark", "keep")}, **({"cap": im["cap"], "ent": im.get("ent", "")} if self.asset_on and im.get("cap") else {})) for im in imgs]
             st["kicker"] = st["kicker"] or "证物"
             marks = []
             for m in data.get("marks_decl") or []:
@@ -2474,7 +2626,7 @@ class Compiler:
             E = SPEC["evidence"]
             if not ev_side(A, len(imgs)) and len(imgs) == 1 and p["C"].get("notes"):
                 aw, ah = evidence_area(A, 1)[2:]
-                inner = contain_in((E["sheetPad"], 0, aw - 2 * E["sheetPad"], ah - 2 * E["sheetPad"]), imgs[0]["size"], True)
+                inner = contain_img((E["sheetPad"], 0, aw - 2 * E["sheetPad"], ah - 2 * E["sheetPad"]), imgs[0], True)
                 room = ah - (inner[3] + 2 * E["sheetPad"]) - 36
                 nh = T_["num"] * 0.82 * 1.1 + T_["body"] * 1.3 + 40
                 n_fit = max(0, int((room + 20) // (nh + 20)))
@@ -2503,6 +2655,8 @@ class Compiler:
                     d["push"] = {"at": at, "release": rel}
                 else:
                     self.warns.append(f"{sid}: 证物段太短，只划荧光笔不推镜（{rel - at}f < 24f）")
+            if self.asset_on:
+                self.dress_evidence(sid, ctx, d, imgs, fs, p["f1"])
         return st
 
     def events(self, stations):
@@ -2643,11 +2797,11 @@ class Compiler:
             d = s["d"]
             if s["prim"] != "evidence":
                 continue
-            sheets = sheet_rects(len(d["imgs"]), evidence_area(A, len(d["imgs"])), A)
+            sheets = sheet_rects(len(d["imgs"]), evidence_area(A, len(d["imgs"])), A, d["imgs"])
             ox, oy = A["safe"]["x"] + PAD, A["safe"]["y"] + PAD
             for i, im in enumerate(d["imgs"]):
                 r = sheets[i]
-                inner = contain_in((r[0] + E["sheetPad"], r[1] + E["sheetPad"], r[2] - 2 * E["sheetPad"], r[3] - 2 * E["sheetPad"]), im["size"], A["h"] > A["w"])
+                inner = contain_img((r[0] + E["sheetPad"], r[1] + E["sheetPad"], r[2] - 2 * E["sheetPad"], r[3] - 2 * E["sheetPad"]), im, A["h"] > A["w"])
                 if i == 0 and d.get("push"):
                     s["_screen"] = [round(ox + inner[0]), round(oy + inner[1]), round(inner[2]), round(inner[3])]  # v2_render 黑屏抽检用
                 to_screen = lambda b: (ox + inner[0] + b[0] * inner[2], oy + inner[1] + b[1] * inner[3], b[2] * inner[2], b[3] * inner[3])  # noqa: E731
@@ -3017,6 +3171,11 @@ class Compiler:
                 for sg in segs:
                     if sg["f"] == seg_start[k]:
                         sg["x"] = "fade"
+                        # P6-A：换位淡变提前 fade 帧起跳——旧位置的淡出落在上一站（对上一站安全），新位置从本站到站起淡入；
+                        # 否则旧胶囊淡出的 9 帧会压到本站刚落座的正文（猫学长版本 st_06 @824）
+                        prv = max((q for q in segs if q["f"] < sg["f"]), key=lambda q: q["f"], default=None)
+                        if self.asset_on and prv and prv.get("pos") != "hide" and (prv["mode"], prv.get("pos")) != (sg["mode"], sg.get("pos")):  # 上一段本就隐藏 → 没有淡出，不提前
+                            sg["f"] = max(prv["f"] + 1, sg["f"] - PS["fade"])
         def tidy(segs_):
             out_ = []
             for sg in sorted(segs_, key=lambda q: q["f"]):
@@ -3036,8 +3195,10 @@ class Compiler:
             ch = False
             for j in range(1, len(out) - 1):
                 sg, nx = out[j], out[j + 1]
-                if sg["mode"] != "bubble" or out[j - 1]["mode"] != "bubble" or nx["mode"] != "bubble":
+                if sg["mode"] != "bubble" or nx["mode"] != "bubble":
                     continue
+                # P6-A 防抖：站点边界（上一段是 hero / split）后的首个 bubble 游程也要 ≥ minSeg——
+                # 否则 1122 st_16 那种「刚换成 bubble 就 b→a 左右瞬移」（21 帧）会漏网；隐藏一会儿再出现永远不压内容
                 if nx["f"] - sg["f"] >= minF:
                     continue
                 if sg["pos"] != "hide":
@@ -3123,6 +3284,9 @@ class Compiler:
                 f"- 点菜文件：v2_menu.json 无效，已忽略（沿用 narrative.json 的 v2）" if self.v2_menu.get("bad") else
                 f"- 点菜文件：**已加载工程目录 v2_menu.json**（字段 {'/'.join(self.v2_menu['keys']) or '无'} 覆盖 narrative.json 的 v2；"
                 f"实际改变 {'/'.join(self.v2_menu['applied']) or '无'} · menu_picks {self.v2_menu['n_picks']} 项）"]),
+            *([] if not plan.get("assetLayer") else [
+                f"- P6-A 素材容纳层：受保护素材 {len(plan['assetLayer']['protected'])} 张 · 同屏陈列 {plan['assetLayer']['gallery'] or '无'} · Logo 角标 {len(plan['assetLayer']['badges'])} 对 · 点名聚光 {plan['assetLayer']['spots']} 次"
+                f" · 挪出 clips/ {len(plan['assetLayer']['screened'])} 张"]),
             f"- 门禁：**{len(self.errors)} ERROR · {len(self.warns)} WARN**",
             f"- P4 节奏（全片时长）：{getattr(self, 'p4', {}).get('rhythm')} · 可轮换原语内：{getattr(self, 'p4', {}).get('rhythm_flex')}",
             f"- P4 过场：{getattr(self, 'p4', {}).get('trans')} · 子镜头景别计数：{getattr(self, 'p4', {}).get('shots')}",
@@ -3147,6 +3311,17 @@ class Compiler:
             *([f"- 未生成简称：{x}" for x in getattr(self, "alias_dropped", [])]),
             "",
             *self.menu.report_lines(plan),
+            *([] if not plan.get("assetLayer") else [
+                "",
+                "## 素材保全（P6-A · 受保护素材 = 主体唯一的图 / 主体唯一的 Logo·集装箱·产品图，必须有效上屏）",
+                *[f"- {n}：{why}{'' if n in plan['assets']['l1_files'] else ' · **未上屏**'}" for n, why in plan["assetLayer"]["protected"].items()],
+                "",
+                "## Logo 角标配对",
+                *([f"- {x}" for x in plan["assetLayer"]["badges"]] or ["- 无"]),
+                "",
+                "## 挪出 clips/ 的素材审计（_clips_screened_out/screen_log.json）",
+                *([f"- {r['file']} · 主体 {r['entity']} · {r['kind']} · 理由 {r['reason']}{' · 受保护：' + r['protected'] if r['protected'] else ''}{' · ' + r['note'] if r.get('note') else ''}" for r in plan["assetLayer"]["screened"]] or ["- 无"]),
+            ]),
         ]
         return "\n".join(md)
 
@@ -3161,8 +3336,9 @@ def main():
     ap.add_argument("--no-stage", action="store_true", help="不把图片暂存进 studio/public/_v2/")
     ap.add_argument("--no-presenter", action="store_true", help="即使有 myvideo.mp4 也不挂真人出镜胶囊")
     ap.add_argument("--no-plugins", action="store_true", help="P6：不调度任何外部插件（内置原语照旧，点菜里的外部插件全部降级）—— 一键回退 / 回归对拍")
+    ap.add_argument("--no-asset-layer", action="store_true", help="P6-A：关闭素材容纳层（同屏陈列 / Logo 角标 / 点名聚光 / 低清安全 / 素材保全门禁）；--no-plugins 自动关闭")
     a = ap.parse_args()
-    c = Compiler(a.episode, a.aspect, a.world, stage=not a.no_stage, presenter=not a.no_presenter, plugins=not a.no_plugins)
+    c = Compiler(a.episode, a.aspect, a.world, stage=not a.no_stage, presenter=not a.no_presenter, plugins=not a.no_plugins, asset_layer=not a.no_asset_layer)
     plan, pre = c.compile()
     if c.v2_menu and not c.v2_menu.get("bad"):
         print(f"[v2_compile] 已加载工程目录 v2_menu.json → 覆盖 v2 字段 {'/'.join(c.v2_menu['keys'])}（menu_picks {c.v2_menu['n_picks']} 项）")

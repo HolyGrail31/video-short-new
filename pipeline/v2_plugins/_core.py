@@ -167,6 +167,7 @@ class SegCtx:
     opts: dict = field(default_factory=dict)   # 点菜可选项（meta.opts）
     by: str = "auto"            # pin / pick / auto
     cue: Callable[[Any, Optional[int]], int] = None  # cue(口播原文片段 | [片段…], fallback帧) → 绝对帧（已减 LEAD、夹进 [t1−4, f1−12]）
+    image: Callable[[str], Optional[dict]] = None  # P6-A：image("03_xx.png") → 本期 clips/ 下图片 {src, size, dark, file}（已暂存进 public/）；找不到 → None
 
     @property
     def dur_sec(self):
@@ -200,6 +201,11 @@ class BasePlugin:
 
     def events(self, d: dict, c: SegCtx) -> Optional[list]:
         """句级音效 [{"f", "slot", "w"?, "v"?, "pr"?}]（slot 见 assets/sfx/sfx_map.json 8 槽位）；None = 沿用降级原语音效"""
+        return None
+
+    def exposure(self, d: dict, c: SegCtx) -> Optional[list]:
+        """P6-A 素材有效露出 [[src, f_from, f_to], …]（G-ASSET 按它记账：插件真正清晰展示了哪张图、从哪帧到哪帧）；
+        None = 沿用降级原语的记账规则（插件不画图片 / 画法与降级原语一致时）"""
         return None
 
     def impacts(self, d: dict, c: SegCtx) -> Optional[list]:

@@ -218,7 +218,12 @@ class Menu:
             sub=st.get("sub") or "", text=T.text, lines=lines, f0=st["f0"], t1=t1, f1=st["f1"], prim=st["prim"], d=json.loads(json.dumps(st["d"])),
             imgs=self._imgs(st["d"]), unit=p.get("u") or {}, aspect=self.c.aspect, A=self.c.A, box=self.box(st, e.get("stage") or "content"),
             world=self.c.world, opts=dict((pk or {}).get("opts") or {}), by=by,
-            cue=lambda cue, fb=None, _cx=cx, _pid=e["id"]: self.c.frame_for(_cx, cue, t1 + 6 if fb is None else fb, f"plugin:{_pid}", False))
+            cue=lambda cue, fb=None, _cx=cx, _pid=e["id"]: self.c.frame_for(_cx, cue, t1 + 6 if fb is None else fb, f"plugin:{_pid}", False),
+            image=self._image)
+
+    def _image(self, name):
+        im = self.c.image(name) if isinstance(name, str) and name else None
+        return {k: im[k] for k in ("src", "size", "dark", "file") if k in im} if im else None
 
     def _static_why(self, st, e, c):
         ok_r = e.get("rhythm_ok") or ["reveal"]
@@ -280,6 +285,9 @@ class Menu:
                     pl[key] = [list(x) for x in r]
             if pl.get("l1") and not st["f0"]:  # 首站 SegCtx.t1 = 6（cue 下限），上屏帧按真实到站帧 0 记
                 pl["l1"] = [x[:4] + [0 if x[4] == c.t1 else x[4]] + x[5:] for x in pl["l1"]]
+            ex = impl.exposure(d, c)
+            if ex is not None:
+                pl["expo"] = [[str(x[0]), int(x[1]), int(x[2])] + (["focus"] if len(x) > 3 and x[3] == "focus" else []) for x in ex]  # P6-A：第 4 项 "focus" = 点名聚光窗口
             ev = impl.events(d, c)
             if ev is not None:
                 self.ev_override[st["id"]] = (ev, impl.impacts(d, c) or [])

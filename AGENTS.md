@@ -207,7 +207,7 @@
 
 ### V2.5.1 P5.1（2026-12-11）：盲测止血与闭环修复（不含新原语 / 56 动效插件化 → P6）
 - **防串数据**：图片暂存名 = 文件内容 md5（`img_hash`，旧版按绝对路径）；出镜代理暂存名带指纹 `presenter_<hash>.mp4`（中文期号 slug 会撞车）；`v2_render` manifest 只写分块文件名，`build_capcut_draft` 按当前期号目录解析，指回外目录直接报错。
-- **素材归属**：burst 只收 alignment 对齐到本段的图（取消开场"预告蒙太奇"）；evidence ≤3 张；`home_backfill` 把没上屏的对齐图送回自己的站（文字站挂件 / 证物站补图 / solo 图片子画面 ≥ `soloImgMin`）。
+- **素材归属**：burst 只收 alignment 对齐到本段的图（取消开场"预告蒙太奇"）；evidence ≤3 张（P6-A 起素材容纳层打开时 ≤6 格，见文末）；`home_backfill` 把没上屏的对齐图送回自己的站（文字站挂件 / 证物站补图 / solo 图片子画面 ≥ `soloImgMin`）。
 - **跨画幅**：verdict 行距下限 `verdict_floor`，仍放不下整站改 solo 逐条满屏（同一 narrative 切 16:9 不再报错）。
 - **特写零半截字**：`text_rects` 登记正文 / 印章 / 砸屏 / 副标题 / 便签；`close()` 在 z∈[zmin, z] 与 ±1/3 画框平移里搜"零半截字"机位（含呼吸推 + 漂移余量），落定后按真实时长复核；站点标题 / kicker 特写期淡出（`closeK`）；倒叙砸章等相机拉回后再缩飞（`slam.fly`）、过冲 ≤ `maxSc`；出血 mood 各画幅只推照片层。
 - **solo**：禁大景、主体宽 `soloBw` 0.56（留特写余量）；solo 面板（不含 mood / chapter）≤ `soloMax` 35%（按全片时长）、面板站不相邻；mood 节奏连跑单列 `photo` 类；contrast 等倒叙标题让出印章位（`slamW`）；浅色主题闪切改墨色 / 强调色。
@@ -229,3 +229,13 @@
 - **6 道插件**（`studio/src/v2/plugins/<id>/` + `pipeline/v2_plugins/<id>.py`，规范见 `docs/PLUGIN_CONTRACT.md §12`）：A 类 `fisheye_mark`（evidence，鱼眼凸起 + 摩尔纹荧光笔 + 可选右键菜单 `opts.menu`）· `colorize_reveal`（mood / evidence，黑白旋焦上色）· `prompt_typer`（verdict / notes，AI 提示词 3D 打字机）· `ruler_progress`（bars / notes，精密标尺进度）；B 类 `route_3d`（flow，程序化 3D 地球飞线）· `dolly_illusion`（flow / burst，长焦扁平 → Dolly Zoom 视错觉）。素材参考 `D:\浙大猫学长\skills-main`（vibe-motion/skills）与 `D:\浙大猫学长\fisheye-motion-src`，全部本地重写：零网络请求 / 零 CDN / 零离线 Python 渲染。
 - **G-SKIN**：`plugins/` 下 GLSL `vec3/vec4` 非颜色常量可行内 `// g-skin-ok` / `/* g-skin-ok */` 豁免（hex / rgb / 0x 永不豁免；豁免行出现颜色语义标识符仍 FAIL）。
 - **编译器**：插件 L1 在竖屏挂件时自动下移 exhibit_dy 并补挂件矩形（`plugin_els`）；未声明 text_rects 的插件整块 L1 当正文保护；钉段外部插件按 `rhythm_ok` 固定节奏（不造成同节奏连跑超限才生效）；`--no-plugins` 一键关闭全部外部插件（三期对拍与 P5.1 逐字节一致）。
+
+
+### V2.1 P6-A 素材容纳层（2026-12-12）：素材保全 + 同屏陈列 + Logo 配对 + 点名聚光 + 低清安全
+- **起因**：旧 G-ASSET 分母 = `clips/` 全部文件、每张主展示 ≥1.5s，evidence 又只收 3 张 → 编排智能体把 22 张图挪出 `clips/` 凑门禁，韩新 / 高丽唯一的集装箱照片与 8 个品牌 Logo 被砍。
+- **素材保全（红线）**：`pipeline/v2_assets.py` 按文件名 `NN_<主体><类型词>` + 叙事稿 `entities` 归类；**主体唯一的图 / 主体唯一的 Logo·集装箱·产品图 = 受保护素材**，必须有效上屏，严禁删除或挪出 `clips/`（低清、多余、凑门禁都不是理由）。挪出的图须在 `_clips_screened_out/screen_log.json` 登记理由：`user / wrong_subject / corrupt / duplicate` 豁免 G-ASSET 分母，`redundant / low_res / gate` 仍计入分母；受保护素材只认前三种。编译期 ERROR + 帧级 `G-ASSET-KEEP` FAIL。
+- **同屏陈列（紧排）**：evidence 单段 ≤ `asset.galleryMax`（6）格，4~6 张按图片宽高比"等高行"紧排（`v2_assets.justify_rects` ↔ `media.tsx justifyRects` 位级一致）：保持点名顺序，枚举所有行切分（≤3 行、每行 ≤3 张），按 Σ√显示面积取最优——格子贴合图片、零格内留白；9:16 常出"主图通栏 + 下排 3 小格"。横屏标题收左栏、9:16 让出交互区。fisheye_mark 等接管 evidence 的插件同式。
+- **Logo 配对**：同主体 Logo 自动配成该主体集装箱 / 实拍图左上角角标（不占格，宽高由编译器给定）；文字站挂件、solo 图片子画面同样带角标；有实拍图的 Logo 不再抢挂件位。
+- **点名聚光**：口播点到某主体时该组格子绕同一锚点放大（`v2_assets.spot_group`：小格弹到 ≥ `spotMinFrac` × 陈列区宽、≤ `spotMaxZoom`、≤ 低清 cap，锚点夹紧保证放大后不越出陈列区）+ `th.accent` 描边、其余格压暗（同主体多格一起亮，阅读顺序按点名先后排）。G-ASSET 新口径：主展示 ≥1.5s **或** 聚光 ≥ `asset.focusSec`（0.8s）即有效。
+- **低清安全**：按 `asset.upMax`（Logo 2.0× / 实拍 1.5× / 其它 1.6×）不强行放大，超过就小框居中展示。
+- **开关与回归**：`--no-plugins`（旧基线回归模式）/ `--no-asset-layer` / `v2_spec.asset.enabled=false` 整层关闭；旧计划（无 `plan.assetLayer`）在帧级门禁里仍按旧口径评。回归对拍：`python tools/regress_v2.py <tag>`。

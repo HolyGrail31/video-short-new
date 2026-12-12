@@ -22,16 +22,19 @@ export const slam = (f: number, s: number) => {
   return { sc: lerp(0.9, 1, sp), o: 1, rot: lerp(-1, 0, sp) };
 };
 
-/** 冲击帧震屏（指数衰减） */
+/** 冲击帧震屏（P6-A 修正：一次"镜头被砸了一下"的阻尼回弹，而不是逐帧乱跳）。
+ *  旧版 2.4 / 1.9 rad/帧 ≈ 11 Hz，相邻两帧方向几乎反转、且 t=0 从 0 直接跳到 ±amp —— 30fps 下读成文字闪跳 / 虚影；
+ *  现为 1-e^(-t) 起振 × e^(-t/5) 衰减、≈5 Hz 阻尼正弦，起点连续为 0，方向按冲击帧确定性交替（纯 f(frame)）。 */
 export const shake = (f: number, impacts: number[], amp = 7) => {
   let x = 0;
   let y = 0;
   for (const s of impacts) {
     const t = f - s - 5;
     if (t < 0 || t > 20) continue;
-    const a = amp * Math.exp(-t / 4.5);
-    x += a * Math.sin(t * 2.4 + s);
-    y += a * Math.cos(t * 1.9 + s * 0.7);
+    const a = amp * (1 - Math.exp(-t)) * Math.exp(-t / 5);
+    const dir = s % 2 ? 1 : -1;
+    x += dir * a * Math.cos(t * 1.05);
+    y += a * 0.6 * Math.sin(t * 0.8 + 0.5);
   }
   return { x, y };
 };

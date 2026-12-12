@@ -13,7 +13,8 @@ import { StationHead } from '../../Prims';
 import { clamp01, lerp } from '../../world';
 import type { World } from '../../theme';
 
-type Card = { kind: 'text' | 'img'; text?: string; src?: string; size?: [number, number]; f: number; col: number; row: number; rank: number; idx: number };
+/** label / logo / dim：P6-A 点名卡（units[i].plugin.dolly_illusion.cards）——dim = 说到之前压暗，到 cue 才亮起 */
+type Card = { kind: 'text' | 'img'; text?: string; src?: string; size?: [number, number]; f: number; col: number; row: number; rank: number; idx: number; label?: string; logo?: { src: string; size: [number, number] } | null; dim?: boolean };
 type Shot = { fov: number; W: number; yaw: number; el: number };
 type Key = { f: number; shot: Shot };
 /** 与 pipeline/v2_plugins/dolly_illusion.py build() 一一对应（area = ctx.box 内像素；角度 = 度） */
@@ -58,7 +59,7 @@ const layout = (d: D, aspect: number) => {
   const cw = W0 / d.cols;
   const ch = Hf / d.rows;
   const Dflat = W0 / 2 / Math.tan((FLAT_FOV * RAD) / 2);
-  const spacing = W0 * 0.55;
+  const spacing = W0 * (d.hi < 0 ? 0.62 : 0.55); // 点名卡模式纵深拉得更开：展开时前后层次一眼可辨
   return d.cards.map((c) => {
     const inRow = d.cards.filter((x) => x.row === c.row).length;
     const x0 = (c.col - (inRow - 1) / 2) * cw;
@@ -74,6 +75,19 @@ const layout = (d: D, aspect: number) => {
     }
     return { x: x0 * s, y: y0 * s, z, w: w * s, h: h * s, base: { w, h } };
   });
+};
+
+const sm = (t: number) => {
+  const u = clamp01(t);
+  return u * u * (3 - 2 * u);
+};
+/** 点名特写权重（纯 f）：被说到起 12 帧推上来，下一张被点名 / 纵深展开开始时 12~14 帧退回 */
+const focusW = (f: number, d: D, i: number) => {
+  const c = d.cards[i];
+  if (!c.dim) return 0;
+  const nxt = d.cards.filter((x) => x.dim && x.f > c.f).reduce((m, x) => Math.min(m, x.f), Infinity);
+  const open = d.keys[1].f;
+  return sm((f - c.f) / 12) * (1 - sm((f - nxt) / 12)) * (1 - sm((f - open) / 14));
 };
 
 const roundRect = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) => {
@@ -109,7 +123,9 @@ const setupGL = (d: D, th: World, gate: boolean, aw: number, ah: number) => asyn
   const L = layout(d, aspect);
   const pxPerUnit = aw / W0;
   const disposers: (() => void)[] = [];
-  const cards: { mesh: InstanceType<typeof THREE.Mesh>; mat: InstanceType<typeof THREE.MeshBasicMaterial>; glow: InstanceType<typeof THREE.MeshBasicMaterial>; c: Card }[] = [];
+  const shCol = rgb(th.shadow);
+  const shadowMat0 = { color: new THREE.Color(shCol[0], shCol[1], shCol[2]), transparent: true, opacity: 0, depthWrite: false };
+  const cards: { mesh: InstanceType<typeof THREE.Mesh>; gm: InstanceType<typeof THREE.Mesh>; shm: InstanceType<typeof THREE.Mesh>; shMat: InstanceType<typeof THREE.MeshBasicMaterial>; mat: InstanceType<typeof THREE.MeshBasicMaterial>; glow: InstanceType<typeof THREE.MeshBasicMaterial>; c: Card }[] = [];
   for (let i = 0; i < d.cards.length; i++) {
     const c = d.cards[i];
     const l = L[i];
@@ -154,6 +170,32 @@ const setupGL = (d: D, th: World, gate: boolean, aw: number, ah: number) => asyn
       const iw = im.naturalWidth * kk;
       const ih = im.naturalHeight * kk;
       g.drawImage(im, (cv.width - iw) / 2, (cv.height - ih) / 2, iw, ih);
+      if (c.logo) {
+        // 品牌 logo 徽章（左上角纸面底，contain 零裁切）
+        const lim = await api.loadImage(c.logo.src);
+        const lh = cv.height * 0.24;
+        const lw = Math.min(cv.width * 0.34, (lh * lim.naturalWidth) / lim.naturalHeight);
+        const lh2 = (lw * lim.naturalHeight) / lim.naturalWidth;
+        const pd = lh * 0.12;
+        g.fillStyle = th.paper;
+        roundRect(g, p * 2, p * 2, lw + pd * 2, lh2 + pd * 2, pd);
+        g.fill();
+        g.drawImage(lim, p * 2 + pd, p * 2 + pd, lw, lh2);
+      }
+      if (c.label) {
+        // 品牌名条：屏幕字号 ≥ minFont（平面态卡面 1 画布像素 / k = 1 屏幕像素）
+        const fpx = Math.max(Math.round(d.minPx * k * 1.15), Math.round(cv.height * 0.11));
+        const bh = Math.round(fpx * 1.5);
+        g.fillStyle = th.accent;
+        roundRect(g, 0, cv.height - bh, cv.width, bh, r * 0.4);
+        g.fill();
+        g.font = `900 ${fpx}px ${th.sans}`;
+        g.fillStyle = th.onAccent;
+        g.textBaseline = 'middle';
+        g.textAlign = 'center';
+        g.fillText(c.label, cv.width / 2, cv.height - bh / 2);
+        g.textAlign = 'left';
+      }
     }
     const tex = api.canvasTexture(cv);
     tex.anisotropy = 8;
@@ -167,13 +209,19 @@ const setupGL = (d: D, th: World, gate: boolean, aw: number, ah: number) => asyn
     const gm = new THREE.Mesh(gGeo, glow);
     gm.position.set(l.x, l.y, l.z - 0.02);
     scene.add(gm);
-    cards.push({ mesh, mat, glow, c });
+    // 投影抬升：被点名的卡下方一块柔和阴影（卡离"地面"越高越偏移越淡）
+    const shMat = new THREE.MeshBasicMaterial(shadowMat0);
+    const shm = new THREE.Mesh(gGeo, shMat);
+    shm.position.set(l.x, l.y, l.z - 0.05);
+    scene.add(shm);
+    cards.push({ mesh, gm, shm, shMat, mat, glow, c });
     disposers.push(() => {
       tex.dispose();
       geo.dispose();
       mat.dispose();
       gGeo.dispose();
       glow.dispose();
+      shMat.dispose();
     });
   }
   // 地面：接触阴影 + 世界锚定的淡网格（距离淡出：长焦平面态看不到地面，拉开后才出现）
@@ -238,16 +286,17 @@ const setupGL = (d: D, th: World, gate: boolean, aw: number, ah: number) => asyn
     floorGeo.dispose();
     floorMat.dispose();
   });
-  const place = (s: Shot) => {
+  /** tx / ty = 相机对准点（点名特写时向被点名的卡偏移） */
+  const place = (s: Shot, tx = 0, ty = 0) => {
     const hf = s.fov * RAD;
     const D = s.W / 2 / Math.tan(hf / 2);
     const yw = s.yaw * RAD;
-    const camX = Math.sin(yw) * D;
+    const camX = tx + Math.sin(yw) * D;
     const camZ = Math.cos(yw) * D;
     cam.fov = (2 * Math.atan(Math.tan(hf / 2) / aspect)) / RAD;
     const vt = Math.tan(hf / 2) / aspect;
     const te = Math.tan(s.el * RAD);
-    const camY = D * te;
+    const camY = ty + D * te;
     cam.position.set(camX, camY, camZ);
     cam.lookAt(camX - Math.sin(yw), camY, camZ - Math.cos(yw));
     cam.near = Math.max(0.3, D * 0.2);
@@ -258,12 +307,55 @@ const setupGL = (d: D, th: World, gate: boolean, aw: number, ah: number) => asyn
   };
   return {
     render: (f: number) => {
-      place(shotAt(f, d));
+      // P6-A 点名特写：被点名的卡推近 + 放大 + 3D 斜角 + 投影抬升；相机同时收窄视场、对准它、镜头由长焦拉到 ~16°（透视斜角才看得出来）；
+      // 其余卡压暗后退。全部是 f 的纯函数。
+      const ws = cards.map((_x, i) => focusW(f, d, i));
+      let F = 0;
+      let fi = -1;
+      ws.forEach((w, i) => {
+        if (w > F) {
+          F = w;
+          fi = i;
+        }
+      });
+      const base = shotAt(f, d);
+      const shot: Shot = F > 0 ? { fov: Math.exp(lerp(Math.log(base.fov), Math.log(16), F)), W: base.W * (1 - 0.34 * F), yaw: base.yaw + (fi >= 0 && L[fi].x > 0 ? -7 : 7) * F, el: base.el + 3 * F } : base;
+      const openU = sm((f - d.keys[1].f) / Math.max(1, d.keys[2].f - d.keys[1].f));
+      // 纵深展开后相机对准最前排那张卡与整组中心之间（构图居中，不再整组偏到一角）
+      const fr = L.reduce((m, l, i) => (l.z > L[m].z ? i : m), 0);
+      const cxw = L.reduce((a, l) => a + l.x, 0) / L.length;
+      const cyw = L.reduce((a, l) => a + l.y, 0) / L.length;
+      const ox = lerp(cxw, L[fr].x, 0.6) * 0.75 * openU * (1 - F);
+      const oy = lerp(cyw, L[fr].y, 0.6) * 0.75 * openU * (1 - F);
+      place(shot, (fi >= 0 ? L[fi].x * 0.6 * F : 0) + ox, (fi >= 0 ? L[fi].y * 0.6 * F : 0) + oy);
       cards.forEach((x, i) => {
+        const l = L[i];
         const o = clamp01((f - (d.keys[0].f - 4 + i * 4)) / 10);
-        x.mat.opacity = o;
         const at = x.c.f;
-        const hot = f >= at ? (1 - clamp01((f - at) / 18)) * 0.65 + (x.c.idx === d.hi || x.c.kind === 'text' ? 0.3 : 0) : 0;
+        const w = ws[i];
+        const back = F * (1 - w); // 别人被点名时：压暗 + 后退
+        // 点名卡：说到之前压暗（不剧透），说到时 8 帧亮起 + 弹一下
+        const lit = x.c.dim ? lerp(0.26, 1, clamp01((f - at) / 8)) : 1;
+        x.mat.opacity = o * lit * (1 - 0.62 * back);
+        const pk = x.c.dim && f >= at ? Math.sin(Math.PI * clamp01((f - at) / 14)) : 0;
+        const sc = (1 + 0.06 * pk) * (1 + 0.42 * w);
+        const side = l.x > 0 ? -1 : 1;
+        const z = l.z + 3.4 * w - 2.6 * back;
+        const y = l.y + l.h * 0.12 * w;
+        // 纵深展开时卡片按列错落转向（层次感），点名时朝画面中心斜过来
+        const ry = side * (0.3 * w + 0.16 * openU);
+        const rx = -0.07 * w;
+        for (const m of [x.mesh, x.gm]) {
+          m.position.set(l.x, y, m === x.mesh ? z : z - 0.02);
+          m.rotation.set(rx, ry, 0);
+          m.scale.setScalar(sc);
+        }
+        x.shm.position.set(l.x - side * l.w * 0.05 * w, y - l.h * 0.16 * w, z - 0.06);
+        x.shm.rotation.set(rx, ry, 0);
+        x.shm.scale.setScalar(sc * 1.03);
+        x.shMat.opacity = gate ? 0 : (th.dark ? 0.55 : 0.38) * w;
+        const latest = w > 0.5;
+        const hot = f >= at ? (1 - clamp01((f - at) / 18)) * 0.65 + (x.c.idx === d.hi || x.c.kind === 'text' || latest ? 0.3 : 0) : 0;
         x.glow.opacity = gate ? 0 : hot * o;
       });
       renderer!.render(scene, cam);

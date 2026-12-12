@@ -82,7 +82,11 @@ class Plugin(BasePlugin):
         if len(items) < 2:
             return None
         hits = sum(1 for it in items if city_of(it.get("text")))
-        return 0.92 if hits >= 2 else 0.58
+        if hits >= 2:
+            return 0.92
+        # P6-A 审计：节点里没有 ≥2 个真实城市 / 港口时，地球航线只能用合成坐标——画面在讲"地理航线"、口播在讲别的，
+        # 属于语义错配：自动 / 点菜调度不上（让给 dolly_illusion / 内置 flow），只有钉段才上
+        return 0.58 if c.by == "pin" else None
 
     def build(self, c: SegCtx):
         A = c.A

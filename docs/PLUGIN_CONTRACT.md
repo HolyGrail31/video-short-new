@@ -309,7 +309,8 @@ class Plugin(BasePlugin):
     def focus(self, d, c) -> list | None: ...            # [[f, x, y, w, h, anchor], …] anchor ∈ 'c'|'l'|'n'；None = 不做相机特写
     def text_rects(self, d, c) -> list | None: ...       # [[x, y, w, h, f_from, f_to, kind], …] 特写零半截字保护
     def events(self, d, c) -> list | None: ...           # [{"f", "slot", "w"?, "v"?, "pr"?}] 句级音效；None = 沿用降级原语
-    def impacts(self, d, c) -> list | None: ...          # [int] 震屏 / BGM 冲击帧（只在 events 非 None 时生效）
+    def exposure(self, d, c) -> list | None: ...         # [[src, f_from, f_to], …] 插件真正清晰展示的图（G-ASSET 记账）；P6-A：第 4 项写 "focus" = 点名聚光窗口（≥ asset.focusSec 即有效）；None = 沿用降级原语规则
+    def impacts(self, d, c) -> list | None: ...          # [int] 世界震屏 / BGM 冲击帧（只在 events 非 None 时生效）；插件自带镜头运动 / 回弹的请返回 []，别叠两层抖动
 ```
 
 `SegCtx` 字段（只读）：
@@ -328,6 +329,7 @@ class Plugin(BasePlugin):
 | `aspect` / `A` / `box` | 画幅 / 画幅常量 / 可绘制区 `(x, y, w, h)`（与前端 `ctx.box` 同式） |
 | `world` | 世界名（编译器不碰颜色） |
 | `opts` / `by` | 点菜可选项 / pin·pick·auto |
+| `image(file) → {src, size, dark, file} \| None` | 按 clips/ 文件名取本期任意一张图（已暂存），供本期编排参数引用（如 dolly_illusion 的点名卡 `units[i].plugin.dolly_illusion.cards`） |
 | `cue(text_or_list, fallback=None) → int` | 口播片段 → 绝对帧（已减 4 帧提前量，夹进 `[t1−4, f1−12]`）。**所有动作帧号都用它** |
 
 音效槽位（`assets/sfx/sfx_map.json`）：`whoosh_deep`、`paper_flip`、`mech_tick`、`stamp_slam`、`marker_wipe`、`tech_pulse`、`flash_snap`、`burst_boom`。
@@ -599,3 +601,11 @@ def head_rect(c):  # 画了 StationHead 的插件都要把它加进 l1_rects
 - 类型注解里写 `THREE.Mesh` 需要 `import type * as THREE from 'three'`（只从 `api` 解构出的 `THREE` 是值，不是命名空间，tsc 会报 TS2503）；
 - 一键回退：`python pipeline/v2_compile.py --episode … --no-plugins` 关闭全部外部插件（与 P5.1 输出逐字节一致）。
 
+
+
+## 13. P6-A 素材容纳层（接管 evidence 的插件必读）
+
+- 素材容纳层打开时（新计划带 `plan.assetLayer`），`c.d["imgs"]` 可能有 **4~6 格**，每格可带 `cap`（最大放大倍率，低清安全）/ `ent`（主体）/ `badge`（同主体 Logo 角标 `{src, size, w, h, f}`）；`c.d["spot"] = [{i: [格序号], f, to}]` 是口播点名聚光窗口。
+- 几何一律用 `pipeline/v2_assets.py`（`justify_rects` 紧排 / `cap_rect` / `badge_box` / `spot_group` 成组聚光）与 `studio/src/v2/media.tsx`（`justifyRects` / `capRect` / `spotAt` / `spotStyle(k, th, fallback, cell)` / `Badge`），不要自己另写一套；`c.d["spot"][*]` 带 `z`（倍率）/ `o`（锚点，站点内容坐标），插件版式与内置不同时按自己的格子用 `spot_group` 重算（参考 fisheye_mark.py）；颜色只取 `th`（G-SKIN）。
+- `exposure()` 要把角标与聚光窗口一起报（参考 `fisheye_mark.py`）：`[badge.src, badge.f, f1]`、`[src, spot.f, spot.to, "focus"]`。受保护素材（主体唯一的图 / 主体唯一的 Logo·集装箱·产品图）没报有效露出 → G-ASSET-KEEP FAIL。
+- 9:16：聚光放大以格子在陈列区里的位置为锚点向内生长（`spotOrigin`），不越出陈列区，交互区安全。

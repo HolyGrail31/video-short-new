@@ -1,25 +1,25 @@
 {
   "id": "card_eruption",
-  "name_zh": "天女散花 3D 翻转",
+  "name_zh": "3D 爆卡同化阵",
   "tier": "hero_fx",
   "version": "1.0.0",
   "status": "beta",
   "renderer": "webgl",
-  "slots": ["burst"],
+  "slots": ["burst", "evidence"],
   "fallback_prim": "burst",
-  "desc": "复刻猫学长经典开场/高潮：暗场轮廓光锚点 → 30+ 卡片沿 Z 轴迎面炸出（带近景擦镜纵深）→ 半空 3D 齐刷刷翻面统一为主题发光结论卡（或真实多图弧形展阵）→ 镜面倒影地板缓慢推镜，动中有静。",
+  "desc": "中心屏幕点亮展示核心证物后，向 3D 纵深爆发喷出铺天盖地的卡片矩阵，镜头急速后拉并在口播重音处触发波浪式 180 度翻转，将全部卡片与主屏同化为统一的主题印章海洋。",
   "scenes": [
-    "开场 5 秒视觉钩子",
-    "多图密集盘点（四大金刚 / 概念股群像）",
-    "全片最高潮观点收敛"
+    "全网刷屏、概念泛滥、情绪跟风、泡沫狂欢的视觉冲击",
+    "由多条零散线索瞬间收束到同一底层本质或核心结论的反转段",
+    "高潮段替代默认 burst 实现 3D 空间纵深爆点"
   ],
   "assets": {
-    "min_images": 3,
+    "min_images": 1,
     "max_images": 6,
-    "needs": "3~6 张本段对齐素材图（自动搭配 28 张氛围卡撑起 3D 信息海洋纵深）"
+    "needs": "1~6 张证物图（核心图在中心屏幕完整展示，其余作为前排 3D 实体卡喷出）"
   },
   "duration": {
-    "min_sec": 3.5,
+    "min_sec": 4,
     "max_sec": 12
   },
   "freq": {
@@ -27,30 +27,42 @@
     "cooldownSec": 60
   },
   "aspects": {
-    "16:9": "横屏宽幅 3D 扇形信息走廊 + 镜面地板缓推（展阵模式 3×2）",
-    "9:16": "竖屏纵深信息墙，严格裁切在内容盒内（右缘 ≤ 932 避让交互区，展阵模式 2×3）",
-    "3:4": "中幅立体卡阵 + 镜面倒影推镜（展阵模式 2×3）"
+    "16:9": "横屏宽幅环形矩阵，横图自动采用平板比例主屏完整展示，喷发卡片横向展开且不遮挡中心主屏",
+    "9:16": "竖屏高耸峡谷矩阵，竖版手机主屏居中点亮，全部 3D 卡片严格收束于内容盒内（右缘 <= 932，零侵入交互区）",
+    "3:4": "均衡纵深穹顶矩阵，手机主屏与多层悬浮卡片上下呼应，保留底部柔光倒影层次"
   },
   "worlds": "all",
   "cost": {
-    "ms_per_frame": 11,
+    "ms_per_frame": 12,
     "gl_contexts": 1
   },
-  "sfx": ["burst_boom", "paper_flip", "whoosh_deep"],
+  "sfx": [
+    "tech_pulse",
+    "burst_boom",
+    "whoosh_deep",
+    "paper_flip",
+    "stamp_slam"
+  ],
   "rhythm_ok": ["reveal"],
   "stage": "content",
   "opts": {
-    "land_mode": {
-      "type": "text",
-      "default": "unify",
-      "label": "落地模式（unify 翻面统一 / showcase 多图展阵）"
-    },
-    "show_head": {
+    "flip": {
       "type": "bool",
-      "default": false,
-      "label": "显示顶部站点标题"
+      "default": true,
+      "label": "波浪翻转同化"
+    },
+    "cardCount": {
+      "type": "number",
+      "default": 48,
+      "label": "3D 卡片数量"
+    },
+    "floorReflect": {
+      "type": "bool",
+      "default": true,
+      "label": "地面柔光倒影"
     }
   },
   "min_score": 0.55,
-  "author": "P6-A Gemini 3D Plugin"
+  "author": "V2 P6 3D Motion",
+  "preview_svg": "<rect x='390' y='150' width='120' height='220' rx='18' fill='var(--bg0)' stroke='var(--accent)' stroke-width='4'/><rect x='404' y='176' width='92' height='168' rx='8' fill='var(--accent)' opacity='0.88'/><rect x='140' y='80' width='105' height='135' rx='10' fill='var(--card)' stroke='var(--accent)' stroke-width='3' opacity='0.85'/><rect x='655' y='75' width='105' height='135' rx='10' fill='var(--card)' stroke='var(--accent)' stroke-width='3' opacity='0.85'/><rect x='235' y='245' width='95' height='122' rx='10' fill='var(--paper)' stroke='var(--line)' stroke-width='2' opacity='0.9'/><rect x='570' y='240' width='95' height='122' rx='10' fill='var(--card)' stroke='var(--accent2)' stroke-width='3' opacity='0.92'/><rect x='110' y='295' width='86' height='110' rx='8' fill='var(--card)' stroke='var(--accent)' stroke-width='2' opacity='0.65'/><rect x='704' y='295' width='86' height='110' rx='8' fill='var(--card)' stroke='var(--accent)' stroke-width='2' opacity='0.65'/><ellipse cx='450' cy='435' rx='310' ry='36' fill='var(--accent)' opacity='0.22'/>"
 }

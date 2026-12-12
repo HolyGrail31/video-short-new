@@ -60,6 +60,30 @@
       "9:16": { "hero": [60, 220, 820, 1040, 32], "split": [40, 760, 340, 340, 170], "splitAlt": [700, 200, 300, 300, 150], "bubble": [40, 1110, 200, 200, 100], "bubbleAlt": [840, 320, 180, 180, 90], "subBand": [1340, 1500] },
       "3:4": { "hero": [80, 190, 920, 860, 32], "split": [50, 460, 340, 340, 170], "splitAlt": [690, 600, 340, 340, 170], "bubble": [830, 860, 200, 200, 100], "bubbleAlt": [860, 24, 180, 180, 90], "subBand": [1100, 1235] }
     } },
+  "asset": { "_doc": "P6-A 素材容纳层（pipeline/v2_assets.py + v2_compile + v2_frame_gate + Prims.tsx / plugins/_core/media.tsx 同源）：① 素材保全——主体唯一的图 / 代表类型（repKinds）里主体唯一的图 = 受保护素材，必须有效上屏，挪出 clips/ 只认 strongReasons；② 同屏陈列——证物纸 ≤ galleryMax 格（4~6 格网格），同主体 Logo 自动配对成实拍图角标（不占格）；③ 紧排陈列——按图片比例等高行排布（galleryPerRow / galleryRows / galleryBiasY），格子贴合图片零空格；④ 点名聚光——口播点到某主体时该格放大（同一次点名的格子成组绕同一锚点放大：组宽弹到 ≥ spotMinFrac × 陈列区宽、≤ spotMaxZoom、不超低清 cap、不越出陈列区）+ 描边、其余压暗，聚光 ≥ focusSec 即算有效上屏（不再死卡每张 1.5s）；④ 低清安全——按 upMax 不强行放大（小框居中展示）。--no-plugins / --no-asset-layer 整层关闭（旧基线回归）",
+    "enabled": true,
+    "galleryMax": 6,
+    "galleryPerRow": 3,
+    "galleryRows": 3,
+    "galleryBiasY": 0.4,
+    "focusSec": 0.8,
+    "focusHoldSec": 2.4,
+    "spotZoom": 1.06,
+    "spotMinFrac": 0.5,
+    "spotMaxZoom": 1.6,
+    "spotDim": 0.5,
+    "badgeMinPx": 96,
+    "badge": { "frac": 0.34, "min": 120, "max": 300, "hFrac": 0.4, "pad": 10, "inset": 12, "delay": 10 },
+    "upMax": { "logo": 2.0, "photo": 1.5, "container": 1.5, "ship": 1.5, "product": 1.6, "info": 1.6, "other": 1.6 },
+    "kinds": { "logo": ["Logo", "logo", "LOGO", "标志", "标识", "徽标"], "container": ["集装箱"], "ship": ["货轮", "船舶", "靠泊"], "product": ["产品"], "info": ["K线", "截图", "信息卡", "对比", "榜", "表格", "公式"], "photo": ["实拍", "实景", "特写", "近景"] },
+    "kindZh": { "logo": "Logo", "container": "集装箱图", "ship": "货轮图", "product": "产品图", "info": "信息图", "photo": "实拍图", "other": "图" },
+    "repKinds": ["logo", "container", "product"],
+    "entitySuffix": ["航运", "海运", "国际", "船务", "快船", "集团", "公司", "股份"],
+    "screenDir": "_clips_screened_out",
+    "screenLog": "screen_log.json",
+    "strongReasons": ["user", "wrong_subject", "corrupt", "duplicate"],
+    "weakReasons": ["redundant", "low_res", "gate"]
+  },
   "plugins": { "_doc": "P6-0 插件化点菜引擎：tiers = A/B/C 三层频控（插件调度与钉段遵守；内置 10 原语自动选择沿用 legacy 规则 climax / monotony（不回溯改旧计划），报告列出与层级频控的偏差：builtinTierCheck = info 只提示 / warn 记 WARN）；gl = GLStage 铁桶保护（硬件校验 / 熔断重试 / 上下文预算）；drift = 全局微呼吸漂移上限；menu = 点菜默认值。改这里前后端与编译器同步生效",
     "tiers": {
       "narrative": { "label": "A 类 · 叙事主菜", "share": 0.6, "maxPer": 0, "cooldownSec": 0, "range": [0, 0] },
@@ -69,6 +93,6 @@
     "builtinTierCheck": "info",
     "menu": { "pickBonus": 1.5, "minScore": 0.5, "maxShare": 0.35 },
     "gl": { "maxContexts": 2, "allowSoftware": false, "softwarePattern": "SwiftShader|llvmpipe|softpipe|Basic Render|Software", "requirePattern": "Direct3D11|D3D11", "maxTex": 2048, "fuseRetries": 2, "frameBudgetMs": 40 },
-    "drift": { "rotDeg": 0.8, "zoom": 0.015, "periodSec": [7, 9], "maxPxPerFrame": 0.6, "fadeIn": 45, "quietRamp": 45, "persp": 1400, "sheen": 0.1, "builtin": false }
+    "drift": { "rotDeg": 0.8, "zoom": 0.015, "periodSec": [7, 9], "maxPxPerFrame": 0.6, "fadeIn": 45, "quietRamp": 45, "persp": 1400, "sheen": 0.1, "builtin": true }
   }
 }

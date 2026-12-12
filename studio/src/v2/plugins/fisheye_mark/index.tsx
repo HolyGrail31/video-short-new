@@ -9,17 +9,25 @@
 import React from 'react';
 import { Easing } from 'remotion';
 import { definePlugin, PluginProps } from '../types';
+import SPEC_V2 from '../../v2_spec.json';
 import { GLApi, GLStage } from '../_core/GLStage';
 import { Drift, driftAllowed } from '../_core/drift';
 import { Img, staticFile } from 'remotion';
 import { StationHead, vlen } from '../../Prims';
+import { Badge, V2Badge, V2Spot, spotAt, spotOrigin, spotStyle } from '../../media';
 import { clamp01, lerp, pop } from '../../world';
 import type { World } from '../../theme';
 
 type Mark = { f: number; box: [number, number, number, number]; focus: [number, number] };
 /** 与 pipeline/v2_plugins/fisheye_mark.py build() 一一对应（坐标 = ctx.box 内像素；box / focus = 源图归一化，y 向下） */
 type D = {
-  img: { src: string; size: [number, number]; dark: boolean };
+  /** P6-A：sphere 球面凸起 / cylinder 柱面弧形拱起（axis x = 沿水平方向弯，y = 沿垂直方向弯）；frameless = 无白边直出 */
+  shape?: 'sphere' | 'cylinder';
+  axis?: 'x' | 'y';
+  frameless?: boolean;
+  img: { src: string; size: [number, number]; dark: boolean; badge?: V2Badge };
+  /** P6-A 点名聚光：i = 格序号（0 = 主图，1.. = sheets） */
+  spot?: V2Spot[];
   rect: [number, number, number, number];
   pad: number;
   landAt: number;
@@ -28,12 +36,13 @@ type D = {
   marks: Mark[];
   menu: { f: number; items: string[]; hi: number } | null;
   /** 第 2~3 张证物（静态整图 contain，与内置 evidence 同排布）；side = 横屏单图时标题占左侧栏 */
-  sheets: { src: string; size: [number, number]; dark: boolean; rect: [number, number, number, number] }[];
+  sheets: { src: string; size: [number, number]; dark: boolean; rect: [number, number, number, number]; badge?: V2Badge }[];
   side: boolean;
   headW: number | null;
 };
 
 const EIO = Easing.inOut(Easing.cubic);
+const SPEC_ASSET_INSET: number = (SPEC_V2 as any).asset.badge.inset;
 const EO = Easing.out(Easing.cubic);
 
 /** World 颜色字符串（#rrggbb / rgba()）→ 0..1 rgb，供着色器 uniform */
@@ -97,6 +106,9 @@ uniform float uWipe[4];
 uniform float uAlpha[4];
 uniform vec3 uInk;
 uniform float uScreen;
+uniform vec2 uWr;
+uniform vec2 uAx;
+uniform float uShade;
 vec3 tap(vec2 s) {
   vec2 e = clamp(s, 0.0, 1.0);
   return texture(img, e).rgb * (1.0 - clamp(length(s - e) * 12.0, 0.0, 1.0));
@@ -104,8 +116,9 @@ vec3 tap(vec2 s) {
 void main() {
   vec2 d = uv - uCenter;
   d.x *= uAspect;
-  float r2 = dot(d, d);
-  vec2 pd = d * (1.0 + uK * r2) / uZoom;
+  // 球面：uWr = uAx = (1,1)；柱面：只按弯曲方向的距离算 r²（uWr 一维），另一方向只轻微跟随（uAx 0.3）
+  float r2 = dot(d * d, uWr);
+  vec2 pd = d * (1.0 + uK * r2 * uAx) / uZoom;
   pd.x /= uAspect;
   vec2 s = uFocus + pd;
   float ca = uCA * r2;
@@ -130,6 +143,11 @@ void main() {
   c *= 1.0 - uMoire * moire;
   vec2 q = (uv - 0.5) * vec2(uAspect, 1.0);
   c *= 1.0 - uVig * smoothstep(0.32, 1.1, length(q));
+  // 柱面受光：弯曲方向两侧渐暗、拱顶一条极淡高光带 → 读成凸向镜头的 3D 弧面（球面 uShade = 0）
+  float cy = sqrt(r2);
+  c *= 1.0 - uShade * smoothstep(0.08, 0.75, cy);
+  c += uShade * 0.35 * (1.0 - smoothstep(0.0, 0.1, abs(cy - 0.12)));
+  c = clamp(c, 0.0, 1.0);
   o = vec4(c, 1.0);
 }`;
 
@@ -213,6 +231,11 @@ const setupGL = (d: D, th: World, gate: boolean, dw: number, dh: number) => asyn
       gl.uniform1fv(U('uAlpha'), alpha);
       gl.uniform3f(U('uInk'), ink[0], ink[1], ink[2]);
       gl.uniform1f(U('uScreen'), screen);
+      const cyl = d.shape === 'cylinder';
+      const ax = d.axis === 'y' ? 1 : 0;
+      gl.uniform2f(U('uWr'), cyl ? (ax ? 0 : 1) : 1, cyl ? (ax ? 1 : 0) : 1);
+      gl.uniform2f(U('uAx'), cyl ? (ax ? 0.3 : 1) : 1, cyl ? (ax ? 1 : 0.3) : 1);
+      gl.uniform1f(U('uShade'), cyl && !gate ? 0.34 * p : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     dispose: () => {
@@ -269,6 +292,11 @@ const View: React.FC<PluginProps<D>> = ({ ctx, d }) => {
   const cc = centerAt(focusAt(f, d), Math.max(p, d.push ? 1 : 0));
   const quiet: [number, number][] = d.push ? [[d.push.at - 6, d.push.release + 20]] : [];
   const showMenu = !!d.menu && plugin.opts?.menu !== false;
+  const BI = SPEC_ASSET_INSET;
+  const all = [{ x: cr.x, y: cr.y, w: cr.w, h: cr.h }, ...(d.sheets || []).map((sh) => ({ x: sh.rect[0] - pad, y: sh.rect[1] - pad, w: sh.rect[2] + 2 * pad, h: sh.rect[3] + 2 * pad }))];
+  const ax0 = Math.min(...all.map((r) => r.x)), ay0 = Math.min(...all.map((r) => r.y));
+  const area = { x: ax0, y: ay0, w: Math.max(...all.map((r) => r.x + r.w)) - ax0, h: Math.max(...all.map((r) => r.y + r.h)) - ay0 };
+  const sp = (i: number): React.CSSProperties => (d.spot ? spotStyle(spotAt(f, d.spot, i), th, spotOrigin(all[i], area), all[i]) : {});
   return (
     <>
       <StationHead s={s} th={th} A={A} f={f} width={d.headW ?? undefined} />
@@ -277,18 +305,24 @@ const View: React.FC<PluginProps<D>> = ({ ctx, d }) => {
         const [x, y, w, h] = sh.rect;
         return (
           <div key={i} style={{ position: 'absolute', left: x - pad, top: y - pad, width: w + 2 * pad, height: h + 2 * pad, opacity: k, transform: `translateY(${lerp(-30, 0, k).toFixed(2)}px) rotate(${lerp(-2, 0.4, k).toFixed(3)}deg)` }}>
-            <div style={{ position: 'absolute', inset: 0, background: th.paper, border: `1px solid ${th.paperLine}`, borderRadius: 6, boxShadow: gate ? 'none' : `0 22px 50px ${th.shadow}` }} />
-            <Img src={staticFile(sh.src)} style={{ position: 'absolute', left: pad, top: pad, width: w, height: h, objectFit: 'contain' }} />
+            <div style={{ position: 'absolute', inset: 0, ...sp(i + 1) }}>
+              {d.frameless ? null : <div style={{ position: 'absolute', inset: 0, background: th.paper, border: `1px solid ${th.paperLine}`, borderRadius: 6, boxShadow: gate ? 'none' : `0 22px 50px ${th.shadow}` }} />}
+              <Img src={staticFile(sh.src)} style={{ position: 'absolute', left: pad, top: pad, width: w, height: h, objectFit: 'contain', borderRadius: d.frameless ? 10 : 0, boxShadow: d.frameless && !gate ? `0 0 0 1px ${th.cardLine}, 0 18px 44px ${th.shadow}` : 'none' }} />
+              {sh.badge ? <Badge b={sh.badge} f={f} th={th} x={pad + BI} y={pad + BI} hi={d.spot ? spotAt(f, d.spot, i + 1).focus : 0} /> : null}
+            </div>
           </div>
         );
       })}
       <Drift f={f} o={{ seed: `${s.id}:fisheye`, R: Math.hypot(cr.w, cr.h) / 2, start: d.fullAt, quiet, on: driftAllowed(A, cr) }} style={{ position: 'absolute', left: cr.x, top: cr.y, width: cr.w, height: cr.h }}>
+        <div style={{ position: 'absolute', inset: 0, ...sp(0) }}>
         <div style={{ position: 'absolute', inset: 0, opacity: enter, transform: `perspective(1400px) rotateX(${lerp(9, 0, enter).toFixed(3)}deg) scale(${lerp(1.04, 1, enter).toFixed(4)})`, transformOrigin: '50% 30%' }}>
-          <div style={{ position: 'absolute', inset: 0, background: th.paper, border: `1px solid ${th.paperLine}`, borderRadius: 6, boxShadow: gate ? 'none' : `0 26px 60px ${th.shadow}` }} />
-          <div style={{ position: 'absolute', left: pad, top: pad, width: rw, height: rh, overflow: 'hidden', borderRadius: 2 }}>
+          {d.frameless ? null : <div style={{ position: 'absolute', inset: 0, background: th.paper, border: `1px solid ${th.paperLine}`, borderRadius: 6, boxShadow: gate ? 'none' : `0 26px 60px ${th.shadow}` }} />}
+          <div style={{ position: 'absolute', left: pad, top: pad, width: rw, height: rh, overflow: 'hidden', borderRadius: d.frameless ? 12 : 2, boxShadow: d.frameless && !gate ? `0 0 0 1px ${th.cardLine}, 0 22px 54px ${th.shadow}` : 'none' }}>
             <GLStage id={`${s.id}:fisheye_mark`} f={f} w={rw} h={rh} scale={scale} setup={setupGL(d, th, gate, rw, rh)} />
           </div>
+          {d.img.badge ? <Badge b={d.img.badge} f={f} th={th} x={pad + BI} y={pad + BI} hi={d.spot ? spotAt(f, d.spot, 0).focus : 0} /> : null}
           {showMenu ? <ContextMenu d={d} f={f} th={th} fs={A.type.label} px={pad + cc[0] * rw} py={pad + cc[1] * rh} maxX={Math.min(cr.w, box.w - cr.x)} maxY={cr.h} /> : null}
+        </div>
         </div>
       </Drift>
     </>
