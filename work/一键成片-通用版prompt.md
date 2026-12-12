@@ -2,7 +2,7 @@
 
 - **第 1 步（用最低配模型，花 5 秒钟生成今日代码表）**：
  
-  请读取 episodes/1122_集装箱 - 1212/script.txt，严格按口播先后出场顺序。结合上下文将文中所有指数与个股（含前段全称与后段重复提及的脱敏简称），参照 episodes/1207_复盘/capture_plan.json 的字段格式生成 episodes/1122_集装箱 - 1212/capture_plan.json，如果在口播稿原件中有一些股票简称你无法识别，请查看当前素材文件夹下 \clips 已有的图片，里面应该已经包含了该股票简称的全称（只是中间有一个点，你可以去识别），以防止生成的 JSON 文件因读取股票代码错误而导致截屏错误。然后再生成相应的 JSON 文件，并将 双击一键去东方财富截图.bat， 复制到 episodes/1122_集装箱 - 1212/。 
+  请读取 episodes/1212_集装箱 -end/script.txt，严格按口播先后出场顺序。结合上下文将文中所有指数与个股（含前段全称与后段重复提及的脱敏简称），参照 episodes/1207_复盘/capture_plan.json 的字段格式生成 episodes/1212_集装箱 -end/capture_plan.json，如果在口播稿原件中有一些股票简称你无法识别，请查看当前素材文件夹下 \clips 已有的图片，里面应该已经包含了该股票简称的全称（只是中间有一个点，你可以去识别），以防止生成的 JSON 文件因读取股票代码错误而导致截屏错误。然后再生成相应的 JSON 文件，并将 双击一键去东方财富截图.bat， 复制到 episodes/1212_集装箱 -end/。 
 
 
 --------------------------------------------------------------------------------------------------------------------------------
@@ -16,7 +16,7 @@
 
 ---
 
-本期：`work/1122_集装箱 - 1212`　　成片：`是`（`是` = 门禁通过后自动出剪映草稿；默认只到门禁）
+本期：`work/1212_集装箱 -end`　　成片：`是`（`是` = 门禁通过后自动出剪映草稿；默认只到门禁）
 
 ## 0. 红线（违反任何一条 = 本次任务失败）
 1. **只写**：`clips/` 内重命名、`clips/alignment.txt`、`clips/_rename_map.json`、`narrative.json`、`_logs/`。不改任何代码 / `.tsx` / 插件 / `v2_spec.json` / `v2_menu.json`，不碰 `voiceover.wav` 和旧 56 镜头代码。
@@ -26,7 +26,7 @@
 
 ## 1. 环境（Windows · PowerShell）
 - 期号目录与 `.srt` 文件名常含空格：**所有路径一律加双引号**。
-- 先执行 `$env:PYTHONIOENCODING="utf-8"; $EP="work/1122_集装箱 - 1212"; mkdir "$EP/_logs" -Force`。
+- 先执行 `$env:PYTHONIOENCODING="utf-8"; $EP="work/1212_集装箱 -end"; mkdir "$EP/_logs" -Force`。
 - 命令输出一律重定向：`python … *> "$EP/_logs/<名>.txt"`，再用 `Get-Content -Encoding utf8` 读（直接打印中文会乱码）；读日志只看末尾和 ERROR 行，不要整份读。
 
 ## 2. 素材盘点与重命名（最省 token 的做法）
@@ -132,7 +132,7 @@ WARN 只需逐条确认，不必清零。**4 轮后仍有 ERROR / FAIL：停止�
 ## 复制以下 Prompt 发给成片智能体
 
 ```text
-请严格按根目录 AGENTS.md（第四节 V5 语义分级）完成当期视频：work/1122_集装箱 - 1212
+请严格按根目录 AGENTS.md（第四节 V5 语义分级）完成当期视频：work/1212_集装箱 -end
 题材：stock（A股复盘）；
 视觉主题：`ember` ；
 全程自动跑完，中间不停顿等人工审单。
@@ -147,19 +147,19 @@ WARN 只需逐条确认，不必清零。**4 轮后仍有 ERROR / FAIL：停止�
 脚本靠它识别"说到哪只股票就定格哪张图"。
 
 【第 2 步 生成骨架】
-python pipeline/prepare_episode.py --episode work/1122_集装箱 - 1212
-python pipeline/auto_match.py --episode work/1122_集装箱 - 1212 --theme <主题>
+python pipeline/prepare_episode.py --episode work/1212_集装箱 -end
+python pipeline/auto_match.py --episode work/1212_集装箱 -end --theme <主题>
 
 【第 3 步 写叙事稿（唯一需要你动脑的一步）】
-只读 work/1122_集装箱 - 1212/timeline_grid.json 的 segments（seg_id + text）与 clips/ 文件名，
-按 prompts/narrative_spec.md 写 work/1122_集装箱 - 1212/narrative.json：顶层写 episode_title；**每个 seg 必填 short_title（2~6 字完整语义词）**；**本段口播点名了品牌 / 公司 / 个股时必填 entities（按说出顺序）**。
+只读 work/1212_集装箱 -end/timeline_grid.json 的 segments（seg_id + text）与 clips/ 文件名，
+按 prompts/narrative_spec.md 写 work/1212_集装箱 -end/narrative.json：顶层写 episode_title；**每个 seg 必填 short_title（2~6 字完整语义词）**；**本段口播点名了品牌 / 公司 / 个股时必填 entities（按说出顺序）**。
 
-【第 4 步 语义排片】python pipeline/semantic_pass.py --episode work/1122_集装箱 - 1212 --profile <题材>
+【第 4 步 语义排片】python pipeline/semantic_pass.py --episode work/1212_集装箱 -end --profile <题材>
 读 semantic_report.md：「验收三项」必须全为 0；「实体绑定」行的张冠李戴、说到未出现必须为 0（素材缺口只提示、不阻断）；若 S 级 > 45% 或某个必须看清的个股/术语没被标为 S，只改 narrative.json 后重跑本步。
 
-【第 5 步 门禁】node pipeline/validate_plan.mjs --plan work/1122_集装箱 - 1212/episode_plan.json --strict  → 必须 0 errors
+【第 5 步 门禁】node pipeline/validate_plan.mjs --plan work/1212_集装箱 -end/episode_plan.json --strict  → 必须 0 errors
 
-【第 6 步 渲染总装】python pipeline/build_capcut_draft.py --episode work/1122_集装箱 - 1212 --theme <主题> --profile <题材>
+【第 6 步 渲染总装】python pipeline/build_capcut_draft.py --episode work/1212_集装箱 -end --theme <主题> --profile <题材>
 
 完成后输出：剪映草稿路径、cover.png 路径、semantic_report.md 的分级分布一行（S/A/B/C 数量）。
 ```
