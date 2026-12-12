@@ -1,0 +1,7 @@
+把动效的演示视频放进这个文件夹，文件名改成对应的英文名即可，例如：
+  card_eruption.mp4
+  fisheye_mark.mp4
+  notes.mp4
+
+支持格式：.mp4 / .webm / .webp / .gif
+放完后双击根目录 sync_plugins.cmd，刷新 index_v2.html 即可直接播放。
