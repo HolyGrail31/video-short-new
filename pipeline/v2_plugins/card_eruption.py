@@ -27,6 +27,24 @@ _ERUPTION_KEYWORDS = (
     "商业机会",
 )
 
+_SUMMARY_KEYWORDS = _ERUPTION_KEYWORDS + (
+    "分成",
+    "三类",
+    "几类",
+    "全是",
+    "都是",
+    "其实",
+    "本质",
+    "背后",
+    "真相",
+    "绕不开",
+    "盘点",
+    "汇总",
+    "一共",
+    "统统",
+    "避坑",
+)
+
 _PUNCT_RE = re.compile(r"[，。！？、；：\"'“”‘’（）()【】\[\]\s]+")
 
 
@@ -69,25 +87,35 @@ class Plugin(BasePlugin):
         if not c.imgs or c.dur_sec < 4.0:
             return None
         corpus0 = f"{c.title or ''} {c.kicker or ''} {c.sub or ''} {c.text or ''}"
-        hit = any(kw in corpus0 for kw in _ERUPTION_KEYWORDS)
+        hit_strict = any(kw in corpus0 for kw in _ERUPTION_KEYWORDS)
+        hit_summary = any(kw in corpus0 for kw in _SUMMARY_KEYWORDS)
+        ov = ((c.unit.get("plugin") or {}).get("card_eruption") or {})
+        unified_mode = bool(ov.get("unifiedMode", c.opts.get("unifiedMode", False)))
+        ents = c.unit.get("entities") or []
+        is_multi_ent_intro = len(ents) >= 2 and not hit_summary and not unified_mode
+
         if c.by == "auto":
-            if not hit or c.prim != "burst":
+            if not hit_strict or c.prim != "burst":
                 return None
         elif c.by == "pick":
+            if is_multi_ent_intro:
+                return None  # 逐家认牌子/逐个介绍实体段留给 3D 走廊或证物陈列，不强行上爆卡毁叙事
             if c.prim == "evidence":
                 if c.d.get("marks") or any(isinstance(im.get("badge"), dict) for im in (c.d.get("imgs") or [])):
+                    return None
+                if not hit_summary:
                     return None
             elif c.prim != "burst":
                 return None
 
-        score = (0.86 if c.by == "pick" else 0.68) if c.prim == "burst" else 0.60
+        score = (0.86 if c.by == "pick" else 0.68) if c.prim == "burst" else 0.62
         if len(c.imgs) >= 3:
             score += 0.12
         elif len(c.imgs) >= 2:
             score += 0.06
         if c.tier in ("S", "A"):
             score += 0.06
-        if hit:
+        if hit_summary:
             score += 0.12
         if score < 0.55:
             return None
@@ -144,18 +172,26 @@ class Plugin(BasePlugin):
         flip_at = max(flip_min, min(flip_max, raw_flip))
         flip_done_at = min(flip_at + 24, max(flip_at + 12, f1 - 30))
 
+        ov = ((c.unit.get("plugin") or {}).get("card_eruption") or {})
+        unified_mode = bool(ov.get("unifiedMode", c.opts.get("unifiedMode", False)))
+
         kicker_clean = _clean_short(c.kicker or "", 6)
         title_clean = _clean_short(c.title or "", 10)
-        sub_clean = _clean_short(c.sub or "", 10)
+        sub_clean = _clean_short(c.sub or "", 12)
+        ov_head = _clean_short(str(ov.get("stampHead") or ""), 6)
+        ov_sub = _clean_short(str(ov.get("stampSub") or ""), 12)
 
-        if kicker_clean and len(kicker_clean) <= 6:
+        if ov_head:
+            stamp_head = ov_head
+            stamp_sub = ov_sub or (sub_clean if sub_clean != ov_head else "")
+        elif kicker_clean and 2 <= len(kicker_clean) <= 6 and kicker_clean not in ("证物", "高潮", "爆发"):
             stamp_head = kicker_clean
-            stamp_sub = title_clean or sub_clean
+            stamp_sub = title_clean if title_clean != kicker_clean else sub_clean
         elif title_clean:
-            stamp_head = title_clean[:4] if len(title_clean) > 4 else title_clean
-            stamp_sub = title_clean if len(title_clean) > 4 else sub_clean
+            stamp_head = title_clean[:6]
+            stamp_sub = sub_clean if sub_clean != stamp_head else ""
         else:
-            stamp_head = "焦点"
+            stamp_head = "核心焦点"
             stamp_sub = sub_clean
 
         return {
@@ -168,8 +204,9 @@ class Plugin(BasePlugin):
             "flipDoneAt": flip_done_at,
             "stampHead": stamp_head,
             "stampSub": stamp_sub,
-            "searchQuery": title_clean or kicker_clean or "热门焦点",
+            "searchQuery": title_clean or kicker_clean or "核心焦点",
             "snippets": _extract_snippets(c),
+            "unifiedMode": unified_mode,
         }
 
     def l1_rects(self, d, c: SegCtx):

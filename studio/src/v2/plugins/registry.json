@@ -602,6 +602,11 @@
      "type": "bool",
      "default": true,
      "label": "地面柔光倒影"
+    },
+    "unifiedMode": {
+     "type": "bool",
+     "default": false,
+     "label": "同源齐发模式（关=万象归一）"
     }
    },
    "min_score": 0.55,

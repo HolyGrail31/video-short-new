@@ -154,6 +154,43 @@ def _normalize_imgs(imgs: Any) -> List[Dict[str, Any]]:
     return out
 
 
+def _collect_all_imgs(c: SegCtx) -> List[Dict[str, Any]]:
+    raw_list: List[Dict[str, Any]] = []
+    seen = set()
+
+    def push_one(im: Any) -> None:
+        if not isinstance(im, dict):
+            return
+        src = im.get("src")
+        if not isinstance(src, str) or not src.strip() or src.strip() in seen:
+            return
+        seen.add(src.strip())
+        size = im.get("size")
+        if isinstance(size, (list, tuple)) and len(size) >= 2:
+            w, h = max(1, _safe_int(size[0], 16)), max(1, _safe_int(size[1], 9))
+        else:
+            w = max(1, _safe_int(im.get("w"), 16))
+            h = max(1, _safe_int(im.get("h"), 9))
+        raw_list.append({"src": src.strip(), "w": w, "h": h, "dark": bool(im.get("dark", False))})
+
+    for im in (getattr(c, "imgs", None) or []):
+        push_one(im)
+        if isinstance(im, dict) and isinstance(im.get("badge"), dict):
+            push_one(im["badge"])
+    d_obj = getattr(c, "d", None) or {}
+    if isinstance(d_obj, dict):
+        for im in (d_obj.get("imgs") or []):
+            push_one(im)
+            if isinstance(im, dict) and isinstance(im.get("badge"), dict):
+                push_one(im["badge"])
+        exh = d_obj.get("exhibit")
+        if isinstance(exh, dict):
+            push_one(exh)
+            if isinstance(exh.get("badge"), dict):
+                push_one(exh["badge"])
+    return raw_list
+
+
 def _group_lines_to_beats(lines: List[Dict[str, Any]], target_count: int) -> List[Dict[str, Any]]:
     valid = [
         {
@@ -334,16 +371,17 @@ class Plugin(BasePlugin):
         prim = str(getattr(c, "prim", "") or "").lower()
         by = str(getattr(c, "by", "auto") or "auto").lower()
         d_obj = getattr(c, "d", None) or {}
-        exh = d_obj.get("exhibit") if isinstance(d_obj, dict) else None
-        has_badge = (isinstance(exh, dict) and isinstance(exh.get("badge"), dict)) or any(
-            isinstance(im, dict) and isinstance(im.get("badge"), dict)
-            for im in (d_obj.get("imgs") or [] if isinstance(d_obj, dict) else [])
-        )
-        if has_badge and by != "pin":
-            return None
-
         flow_items = _extract_flow_items(d_obj)
-        imgs = _normalize_imgs(getattr(c, "imgs", None))
+        imgs = _collect_all_imgs(c)
+        start_f = max(_safe_int(getattr(c, "f0", 0), 0), _safe_int(getattr(c, "t1", 0), 0))
+        end_f = _safe_int(getattr(c, "f1", start_f), start_f)
+        dur_f = max(0, end_f - start_f)
+        max_nodes = min(5, len(flow_items)) if prim == "flow" and len(flow_items) >= 2 else (4 if dur >= 8.0 else 3)
+        if imgs and by != "pin":
+            if len(imgs) > max_nodes:
+                return None
+            if len(imgs) * 50 + max(0, len(imgs) - 1) * 14 + 12 > dur_f:
+                return None
         lines = getattr(c, "lines", None) or []
 
         if by in ("pick", "pin"):
@@ -394,7 +432,7 @@ class Plugin(BasePlugin):
 
         prim = str(getattr(c, "prim", "flow") or "flow").lower()
         mode = "chapter" if prim == "chapter" else "flow"
-        imgs = _normalize_imgs(getattr(c, "imgs", None))
+        imgs = _collect_all_imgs(c)
         lines = getattr(c, "lines", None) or []
 
         raw_specs: List[Dict[str, Any]] = []

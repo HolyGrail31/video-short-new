@@ -25,6 +25,7 @@ export interface CardEruptionData {
   stampSub?: string;
   searchQuery?: string;
   snippets?: string[];
+  unifiedMode?: boolean;
 }
 
 interface RGB {
@@ -50,6 +51,7 @@ interface NormalizedEruptionData {
   totalCards: number;
   floorCards: number;
   aerialCards: number;
+  unifiedMode: boolean;
 }
 
 type CardShapeKey = 'portrait' | 'square' | 'landscape';
@@ -448,16 +450,19 @@ function normalizeData(
       : [
           searchQuery,
           stampHead,
-          stampSub || '核心趋势爆发',
-          '算力与资本加速共振',
-          '全网热议指数飙升',
-          '格局重塑临界点已至',
+          stampSub || '核心要点',
+          '关键线索聚焦',
+          '重点信息展开',
         ].filter(Boolean);
 
   const flip = opts.flip !== false;
   const floorReflect = opts.floorReflect !== false;
+  const unifiedMode =
+    typeof opts.unifiedMode === 'boolean'
+      ? opts.unifiedMode
+      : Boolean(raw.unifiedMode);
 
-  // Card count scaling: default 84; if backend sends 48..76, auto-scale into lush 82..96 density
+  // Card count scaling: default 88; if backend sends 48..76, auto-scale into lush 84..94 density
   const rawCardCount = Number(opts.cardCount);
   let totalCards: number;
   if (!Number.isFinite(rawCardCount)) {
@@ -489,6 +494,7 @@ function normalizeData(
     totalCards: aerialCards + floorCards,
     floorCards,
     aerialCards,
+    unifiedMode,
   };
 }
 
@@ -545,9 +551,9 @@ function drawPhoneScreenCanvas(
 
   // Sleek dark-charcoal studio app shell (zero stark white void)
   const bg = c.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, '#101219');
-  bg.addColorStop(0.45, '#141720');
-  bg.addColorStop(1, '#0b0d13');
+  bg.addColorStop(0, '#111111');
+  bg.addColorStop(0.45, '#151515');
+  bg.addColorStop(1, '#0b0b0b');
   c.fillStyle = bg;
   c.fillRect(0, 0, w, h);
 
@@ -559,16 +565,16 @@ function drawPhoneScreenCanvas(
   c.fillRect(0, 0, w, 340);
 
   // Status bar + Dynamic Island
-  c.fillStyle = '#050608';
+  c.fillStyle = '#050505';
   roundedRectPath(c, w * 0.5 - 66, 18, 132, 30, 15);
   c.fill();
   c.beginPath();
   c.arc(w * 0.5 + 38, 33, 5.5, 0, Math.PI * 2);
-  c.fillStyle = '#1b263b';
+  c.fillStyle = '#1e1e1e';
   c.fill();
 
   c.font = `700 20px ${th.mono}`;
-  c.fillStyle = 'rgba(245, 247, 252, 0.88)';
+  c.fillStyle = 'rgba(248, 248, 248, 0.88)';
   c.textAlign = 'left';
   c.textBaseline = 'middle';
   c.fillText('9:41', 34, 34);
@@ -576,11 +582,11 @@ function drawPhoneScreenCanvas(
   c.textAlign = 'right';
   c.fillText('5G', w - 76, 34);
   roundedRectPath(c, w - 66, 25, 32, 16, 4);
-  c.strokeStyle = 'rgba(245, 247, 252, 0.75)';
+  c.strokeStyle = 'rgba(248, 248, 248, 0.75)';
   c.lineWidth = 2;
   c.stroke();
   roundedRectPath(c, w - 63, 28, 23, 10, 2);
-  c.fillStyle = '#f2d388';
+  c.fillStyle = th.accent2;
   c.fill();
 
   // Compact Search Bar
@@ -595,7 +601,7 @@ function drawPhoneScreenCanvas(
   c.stroke();
 
   // Magnifier icon
-  c.strokeStyle = '#f2d388';
+  c.strokeStyle = th.accent2;
   c.lineWidth = 3;
   c.beginPath();
   c.arc(pad + 28, searchY + searchH * 0.5 - 2, 8.5, 0, Math.PI * 2);
@@ -604,7 +610,7 @@ function drawPhoneScreenCanvas(
   c.stroke();
 
   c.font = `700 22px ${th.sans}`;
-  c.fillStyle = '#f7f8fc';
+  c.fillStyle = '#f8f8f8';
   c.textAlign = 'left';
   c.textBaseline = 'middle';
   const qLine = wrapMixedLines(c, data.searchQuery, w - pad * 2 - 120, 1)[0] || data.searchQuery;
@@ -630,7 +636,7 @@ function drawPhoneScreenCanvas(
     roundedRectPath(c, px, pillsY, pw, 32, 16);
     c.fillStyle = p === 0 ? rgba(th.accent, 0.9) : 'rgba(255, 255, 255, 0.08)';
     c.fill();
-    c.fillStyle = p === 0 ? th.onAccent : 'rgba(236, 240, 248, 0.78)';
+    c.fillStyle = p === 0 ? th.onAccent : 'rgba(240, 240, 240, 0.78)';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillText(pillLabels[p], px + pw * 0.5, pillsY + 17);
@@ -643,11 +649,11 @@ function drawPhoneScreenCanvas(
   const mediaW = w - pad * 2;
   roundedRectPath(c, pad, mediaY, mediaW, mediaH, 22);
   const stageGrad = c.createLinearGradient(pad, mediaY, pad + mediaW, mediaY + mediaH);
-  stageGrad.addColorStop(0, '#1a1d28');
-  stageGrad.addColorStop(1, '#0d0f16');
+  stageGrad.addColorStop(0, '#1a1a1a');
+  stageGrad.addColorStop(1, '#0e0e0e');
   c.fillStyle = stageGrad;
   c.fill();
-  c.strokeStyle = 'rgba(242, 211, 136, 0.42)';
+  c.strokeStyle = rgba(th.accent2, 0.42);
   c.lineWidth = 2.5;
   c.stroke();
 
@@ -669,14 +675,14 @@ function drawPhoneScreenCanvas(
 
     // Precision gold frame around contained core photo
     roundedRectPath(c, fit.x, fit.y, fit.w, fit.h, 14);
-    c.strokeStyle = 'rgba(242, 211, 136, 0.65)';
+    c.strokeStyle = rgba(th.accent2, 0.65);
     c.lineWidth = 2;
     c.stroke();
   } else {
     // Bold visual poster fallback inside phone when no user image is supplied
     const fbGrad = c.createLinearGradient(pad, mediaY, pad + mediaW, mediaY + mediaH);
-    fbGrad.addColorStop(0, mixCss(th.accent, '#14060c', 0.35, 1));
-    fbGrad.addColorStop(1, '#120810');
+    fbGrad.addColorStop(0, mixCss(th.accent, '#121212', 0.35, 1));
+    fbGrad.addColorStop(1, '#101010');
     c.save();
     roundedRectPath(c, pad + 8, mediaY + 8, mediaW - 16, mediaH - 16, 16);
     c.fillStyle = fbGrad;
@@ -692,7 +698,7 @@ function drawPhoneScreenCanvas(
       5
     );
     c.font = `900 ${fitH.fontSize}px ${th.sans}`;
-    c.fillStyle = '#fff5e0';
+    c.fillStyle = '#f8f8f8';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     const lh = fitH.fontSize * 1.18;
@@ -705,10 +711,10 @@ function drawPhoneScreenCanvas(
 
   // Subtle corner overlay badge on media window
   roundedRectPath(c, pad + 18, mediaY + 18, 92, 30, 8);
-  c.fillStyle = 'rgba(10, 10, 16, 0.78)';
+  c.fillStyle = 'rgba(10, 10, 10, 0.78)';
   c.fill();
   c.font = `700 15px ${th.mono}`;
-  c.fillStyle = '#f2d388';
+  c.fillStyle = th.accent2;
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   c.fillText('FOCUS 01', pad + 64, mediaY + 34);
@@ -719,7 +725,7 @@ function drawPhoneScreenCanvas(
   const rowCount = 3;
   const rowGap = 12;
   const rowH = Math.floor((feedAvailH - rowGap * (rowCount - 1)) / rowCount);
-  const chipPalette = [th.accent, '#d49b38', '#1d8f6e'];
+  const chipPalette = [th.accent, th.accent2, mixCss(th.accent, th.accent2, 0.5, 1)];
 
   for (let rIdx = 0; rIdx < rowCount; rIdx += 1) {
     const ry = feedTop + rIdx * (rowH + rowGap);
@@ -735,7 +741,7 @@ function drawPhoneScreenCanvas(
     roundedRectPath(c, pad + 12, ry + 11, thumbSize, thumbSize, 12);
     const thumbGrad = c.createLinearGradient(pad + 12, ry + 11, pad + 12 + thumbSize, ry + 11 + thumbSize);
     thumbGrad.addColorStop(0, chipPalette[rIdx % chipPalette.length]);
-    thumbGrad.addColorStop(1, mixCss(chipPalette[rIdx % chipPalette.length], '#0a0a10', 0.45, 1));
+    thumbGrad.addColorStop(1, mixCss(chipPalette[rIdx % chipPalette.length], '#0a0a0a', 0.45, 1));
     c.fillStyle = thumbGrad;
     c.fill();
 
@@ -750,7 +756,7 @@ function drawPhoneScreenCanvas(
     const tw = mediaW - thumbSize - 38;
     const snip = data.snippets[rIdx % data.snippets.length] || data.searchQuery;
     c.font = `700 21px ${th.sans}`;
-    c.fillStyle = '#f3f5fa';
+    c.fillStyle = '#f5f5f5';
     c.textAlign = 'left';
     c.textBaseline = 'top';
     const lines = wrapMixedLines(c, snip, tw, 2);
@@ -759,10 +765,9 @@ function drawPhoneScreenCanvas(
     }
 
     c.font = `700 14px ${th.mono}`;
-    c.fillStyle = rIdx === 0 ? '#f2d388' : 'rgba(210, 218, 232, 0.65)';
+    c.fillStyle = rIdx === 0 ? th.accent2 : 'rgba(220, 220, 220, 0.65)';
     c.textBaseline = 'bottom';
-    const heat = 980 - rIdx * 173;
-    c.fillText(`HOT ${heat}W  //  LIVE STREAM`, tx, ry + rowH - 11);
+    c.fillText(`KEY 0${rIdx + 1}  //  FOCUS STREAM`, tx, ry + rowH - 11);
   }
 
   // Home indicator bar
@@ -774,7 +779,7 @@ function drawPhoneScreenCanvas(
 
   // Inner glass rim
   roundedRectPath(c, 2, 2, w - 4, h - 4, r);
-  c.strokeStyle = 'rgba(255, 236, 198, 0.28)';
+  c.strokeStyle = rgba(th.accent2, 0.28);
   c.lineWidth = 4;
   c.stroke();
 
@@ -790,15 +795,13 @@ function drawPhoneReflectionCanvas(th: World): HTMLCanvasElement {
   const c = canvas.getContext('2d')!;
   c.clearRect(0, 0, w, h);
 
-  // Soft stretched glossy mirror reflection of the illuminated phone + crimson glow aura on the dark floor
   const aura = c.createRadialGradient(w * 0.5, h * 0.34, 14, w * 0.5, h * 0.44, w * 0.46);
-  aura.addColorStop(0, mixCss('#c41c38', th.accent, 0.3, 0.55));
-  aura.addColorStop(0.45, mixCss('#6c0c1e', th.accent, 0.25, 0.24));
+  aura.addColorStop(0, mixCss('#121212', th.accent, 0.78, 0.52));
+  aura.addColorStop(0.45, mixCss('#0b0b0b', th.accent, 0.48, 0.24));
   aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
   c.fillStyle = aura;
   c.fillRect(0, 0, w, h);
 
-  // Blurred vertical silhouette reflection of the phone screen
   const rw = w * 0.36;
   const rh = h * 0.72;
   const rx = (w - rw) * 0.5;
@@ -808,9 +811,9 @@ function drawPhoneReflectionCanvas(th: World): HTMLCanvasElement {
     c.filter = 'blur(12px)';
   }
   const refGrad = c.createLinearGradient(0, ry, 0, ry + rh);
-  refGrad.addColorStop(0, 'rgba(246, 224, 186, 0.42)');
-  refGrad.addColorStop(0.28, mixCss(th.accent, '#d43a50', 0.5, 0.28));
-  refGrad.addColorStop(0.68, 'rgba(110, 20, 38, 0.12)');
+  refGrad.addColorStop(0, mixCss('#f5f5f5', th.accent2, 0.25, 0.38));
+  refGrad.addColorStop(0.28, rgba(th.accent, 0.26));
+  refGrad.addColorStop(0.68, rgba(th.accent, 0.1));
   refGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
   roundedRectPath(c, rx, ry, rw, rh, 28);
   c.fillStyle = refGrad;
@@ -830,27 +833,24 @@ function drawFloorPoolCanvas(th: World): HTMLCanvasElement {
   const cx = size * 0.5;
   const cy = size * 0.5;
 
-  // Deep obsidian base fading to transparent at far edges so floor dissolves seamlessly into studio abyss
   const baseGrad = c.createRadialGradient(cx, cy, 24, cx, cy, size * 0.5);
-  baseGrad.addColorStop(0.0, mixCss('#3c0915', th.accent, 0.22, 0.96));
-  baseGrad.addColorStop(0.24, mixCss('#21050c', th.accent, 0.16, 0.92));
-  baseGrad.addColorStop(0.54, '#0c0508');
-  baseGrad.addColorStop(0.84, 'rgba(6, 4, 7, 0.72)');
-  baseGrad.addColorStop(1.0, 'rgba(5, 4, 7, 0)');
+  baseGrad.addColorStop(0.0, mixCss('#0a0a0a', th.accent, 0.34, 0.96));
+  baseGrad.addColorStop(0.24, mixCss('#080808', th.accent, 0.18, 0.92));
+  baseGrad.addColorStop(0.54, '#070707');
+  baseGrad.addColorStop(0.84, 'rgba(8, 8, 8, 0.72)');
+  baseGrad.addColorStop(1.0, 'rgba(6, 6, 6, 0)');
   c.fillStyle = baseGrad;
   c.fillRect(0, 0, size, size);
 
-  // Hot crimson-gold studio spotlight pool right beneath the phone
   const poolGrad = c.createRadialGradient(cx, cy, 10, cx, cy, size * 0.34);
-  poolGrad.addColorStop(0.0, mixCss('#d92c46', th.accent, 0.28, 0.52));
-  poolGrad.addColorStop(0.35, mixCss('#8f1126', th.accent, 0.24, 0.26));
-  poolGrad.addColorStop(0.75, 'rgba(54, 8, 18, 0.06)');
+  poolGrad.addColorStop(0.0, mixCss('#141414', th.accent, 0.82, 0.48));
+  poolGrad.addColorStop(0.35, mixCss('#0c0c0c', th.accent, 0.56, 0.24));
+  poolGrad.addColorStop(0.75, rgba(th.accent, 0.06));
   poolGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
   c.fillStyle = poolGrad;
   c.fillRect(0, 0, size, size);
 
-  // Subtle glossy studio architectural rings on the floor
-  c.strokeStyle = 'rgba(232, 196, 122, 0.12)';
+  c.strokeStyle = rgba(th.accent2, 0.14);
   c.lineWidth = 2;
   for (let r = 120; r <= 420; r += 95) {
     c.beginPath();
@@ -858,8 +858,7 @@ function drawFloorPoolCanvas(th: World): HTMLCanvasElement {
     c.stroke();
   }
 
-  // Fine radial floor reflections
-  c.strokeStyle = 'rgba(255, 168, 182, 0.05)';
+  c.strokeStyle = rgba(th.accent, 0.07);
   c.lineWidth = 1.5;
   for (let k = 0; k < 24; k += 1) {
     const ang = (k / 24) * Math.PI * 2;
@@ -889,15 +888,15 @@ function drawAssimilatedBackCanvas(
 
   const r = Math.round(Math.min(w, h) * (isMasterPhone ? 0.08 : 0.055));
 
-  // 3 subtle dark wine-crimson / obsidian-ruby cinematic variations
-  const crimsonStops: [string, string, string][] = [
-    [mixCss('#4a0a18', th.accent, 0.16, 1), '#21040b', '#0f0206'],
-    [mixCss('#370713', th.accent, 0.22, 1), '#180309', '#0b0104'],
-    [mixCss('#550d1e', th.accent2, 0.12, 1), '#280610', '#120207'],
+  // 3 subtle dark luxury metallic variations derived strictly from World th.accent / th.accent2
+  const backStops: [string, string, string][] = [
+    [mixCss('#0d0d0d', th.accent, 0.34, 1), mixCss('#080808', th.accent, 0.16, 1), '#060606'],
+    [mixCss('#0b0b0b', th.accent, 0.44, 1), mixCss('#070707', th.accent, 0.2, 1), '#050505'],
+    [mixCss('#0e0e0e', th.accent2, 0.32, 1), mixCss('#080808', th.accent, 0.18, 1), '#060606'],
   ];
-  const [c0, c1, c2] = crimsonStops[variant % crimsonStops.length];
-  const goldBright = mixCss('#f0cf85', th.accent2, 0.18, 1);
-  const goldDeep = mixCss('#b5893e', th.accent, 0.16, 1);
+  const [c0, c1, c2] = backStops[variant % backStops.length];
+  const goldBright = mixCss(mixCss('#f2f2f2', th.accent2, 0.45, 1), th.accent2, 0.34, 1);
+  const goldDeep = mixCss(mixCss('#999999', th.accent, 0.35, 1), th.accent, 0.28, 1);
 
   roundedRectPath(c, 4, 4, w - 8, h - 8, r);
   const bg = c.createLinearGradient(0, 0, w, h);
@@ -911,20 +910,19 @@ function drawAssimilatedBackCanvas(
   roundedRectPath(c, 4, 4, w - 8, h - 8, r);
   c.clip();
 
-  // Inner radial ruby core glow
   const glow = c.createRadialGradient(w * 0.5, h * 0.46, 10, w * 0.5, h * 0.48, Math.max(w, h) * 0.62);
-  glow.addColorStop(0, mixCss('#b81d38', th.accent, 0.22, isMasterPhone ? 0.42 : 0.3));
-  glow.addColorStop(0.55, 'rgba(92, 10, 26, 0.12)');
+  glow.addColorStop(0, rgba(th.accent, isMasterPhone ? 0.38 : 0.28));
+  glow.addColorStop(0.55, rgba(th.accent, 0.1));
   glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
   c.fillStyle = glow;
   c.fillRect(0, 0, w, h);
 
   // Subtle diagonal glass specular sheen on top-left corner
   const sheen = c.createLinearGradient(0, 0, w * 0.72, h * 0.58);
-  sheen.addColorStop(0, 'rgba(255, 240, 210, 0.16)');
-  sheen.addColorStop(0.36, 'rgba(255, 232, 186, 0.05)');
-  sheen.addColorStop(0.52, 'rgba(255, 232, 186, 0)');
-  sheen.addColorStop(1, 'rgba(255, 232, 186, 0)');
+  sheen.addColorStop(0, 'rgba(255, 255, 255, 0.16)');
+  sheen.addColorStop(0.36, 'rgba(255, 255, 255, 0.05)');
+  sheen.addColorStop(0.52, 'rgba(255, 255, 255, 0)');
+  sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
   c.fillStyle = sheen;
   c.fillRect(0, 0, w, h);
 
@@ -1036,9 +1034,9 @@ function drawAssimilatedBackCanvas(
     c.fillStyle = 'rgba(0, 0, 0, 0.55)';
     c.fillText(headFit.lines[i], w * 0.5 + 3, ly + 4);
     const txtGrad = c.createLinearGradient(0, ly, 0, ly + headFit.fontSize);
-    txtGrad.addColorStop(0, '#fff7e4');
-    txtGrad.addColorStop(0.6, '#f6dca0');
-    txtGrad.addColorStop(1, '#d8aa54');
+    txtGrad.addColorStop(0, '#ffffff');
+    txtGrad.addColorStop(0.6, mixCss('#f5f5f5', th.accent2, 0.35, 1));
+    txtGrad.addColorStop(1, th.accent2);
     c.fillStyle = txtGrad;
     c.fillText(headFit.lines[i], w * 0.5, ly);
   }
@@ -1057,7 +1055,7 @@ function drawAssimilatedBackCanvas(
 
     curY += gapBetween;
     c.font = `700 ${subFit.fontSize}px ${th.sans}`;
-    c.fillStyle = rgba('#f8e8c8', 0.88);
+    c.fillStyle = rgba(th.ink, 0.88);
     for (let i = 0; i < subFit.lines.length; i += 1) {
       c.fillText(subFit.lines[i], w * 0.5, curY + i * subLH);
     }
@@ -1091,7 +1089,6 @@ function drawFrontEditorialCardCanvas(
 
   const r = 24;
   const pad = Math.round(w * 0.068);
-  const styleGroup = styleIndex % 3; // 0: Style A (Black+Gold Viral Cover), 1: Style B (Saturated Color Data Card), 2: Style C (Real Hot-Search/Feed Card)
   const mainSnip = data.snippets[styleIndex % data.snippets.length] || data.searchQuery;
   const subSnip = data.snippets[(styleIndex + 1) % data.snippets.length] || data.stampHead;
   const thirdSnip = data.snippets[(styleIndex + 2) % data.snippets.length] || data.searchQuery;
@@ -1100,44 +1097,122 @@ function drawFrontEditorialCardCanvas(
   c.save();
   c.clip();
 
-  if (styleGroup === 0) {
-    // STYLE A: Black + Blazing Gold / Accent Viral AI & Finance Cover Card
+  if (data.unifiedMode) {
+    // 同源齐发模式：正面即高度统一的高对比主题海报卡，绝不混入杂乱榜单与假数字
+    const useAlt = styleIndex % 3 === 1;
     const bg = c.createLinearGradient(0, 0, w, h);
-    bg.addColorStop(0, '#121319');
-    bg.addColorStop(0.6, '#090a0f');
-    bg.addColorStop(1, '#1a120a');
+    bg.addColorStop(0, mixCss('#0e0e0e', useAlt ? th.accent2 : th.accent, 0.34, 1));
+    bg.addColorStop(1, '#080808');
     c.fillStyle = bg;
     c.fillRect(0, 0, w, h);
 
-    const accentGold = styleIndex % 2 === 0 ? '#f6c844' : th.accent;
-    const glow = c.createRadialGradient(w * 0.84, h * 0.2, 10, w * 0.84, h * 0.2, w * 0.72);
-    glow.addColorStop(0, rgba(accentGold, 0.34));
-    glow.addColorStop(1, rgba(accentGold, 0));
+    const hiCol = useAlt ? th.accent2 : th.accent;
+    c.fillStyle = hiCol;
+    c.fillRect(0, 0, w, 12);
+
+    const glow = c.createRadialGradient(w * 0.5, h * 0.45, 16, w * 0.5, h * 0.45, Math.max(w, h) * 0.65);
+    glow.addColorStop(0, rgba(hiCol, 0.28));
+    glow.addColorStop(1, rgba(hiCol, 0));
     c.fillStyle = glow;
     c.fillRect(0, 0, w, h);
 
-    // Architectural bold top band
-    c.fillStyle = accentGold;
+    // 顶部角标
+    const tagStr = `FOCUS // 0${(styleIndex % 6) + 1}`;
+    c.font = `900 19px ${th.mono}`;
+    const bw = Math.ceil(c.measureText(tagStr).width) + 28;
+    roundedRectPath(c, pad, pad + 4, bw, 36, 8);
+    c.fillStyle = hiCol;
+    c.fill();
+    c.fillStyle = th.onAccent;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(tagStr, pad + 14, pad + 23);
+
+    // 核心主题大字（强制均衡不孤字）
+    const innerW = w - pad * 2;
+    const headFit = fitBalancedStampText(
+      c,
+      data.stampHead,
+      innerW,
+      Math.round(w * (shape === 'portrait' ? 0.18 : 0.15)),
+      34,
+      '900',
+      th.sans,
+      6
+    );
+    const lh = Math.round(headFit.fontSize * 1.18);
+    const headY = h * 0.42 - (headFit.lines.length * lh) * 0.5;
+    c.font = `900 ${headFit.fontSize}px ${th.sans}`;
+    c.fillStyle = '#f8f8f8';
+    c.textAlign = 'center';
+    c.textBaseline = 'top';
+    for (let i = 0; i < headFit.lines.length; i += 1) {
+      c.fillText(headFit.lines[i], w * 0.5, headY + i * lh);
+    }
+
+    // 底部真实短句条
+    const footY = h - pad - 68;
+    roundedRectPath(c, pad, footY, innerW, 64, 12);
+    c.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    c.fill();
+    c.strokeStyle = rgba(hiCol, 0.48);
+    c.lineWidth = 2;
+    c.stroke();
+
+    c.font = `700 22px ${th.sans}`;
+    c.fillStyle = 'rgba(246, 248, 252, 0.92)';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    const subL = wrapMixedLines(c, data.stampSub || mainSnip, innerW - 32, 1)[0] || mainSnip;
+    c.fillText(subL, w * 0.5, footY + 33);
+
+    c.restore();
+    roundedRectPath(c, 3, 3, w - 6, h - 6, r);
+    c.strokeStyle = rgba(hiCol, 0.58);
+    c.lineWidth = 4;
+    c.stroke();
+    return canvas;
+  }
+
+  // 万象归一模式（mixed）：3 种高密真实信息流样式，严格零假数字、全随 9 套皮肤配色
+  const styleGroup = styleIndex % 3;
+
+  if (styleGroup === 0) {
+    // 风格 A：深墨金/主题高亮封面卡
+    const bg = c.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, '#121212');
+    bg.addColorStop(0.6, '#090909');
+    bg.addColorStop(1, mixCss('#0e0e0e', th.accent, 0.16, 1));
+    c.fillStyle = bg;
+    c.fillRect(0, 0, w, h);
+
+    const accentHi = styleIndex % 2 === 0 ? th.accent2 : th.accent;
+    const glow = c.createRadialGradient(w * 0.84, h * 0.2, 10, w * 0.84, h * 0.2, w * 0.72);
+    glow.addColorStop(0, rgba(accentHi, 0.34));
+    glow.addColorStop(1, rgba(accentHi, 0));
+    c.fillStyle = glow;
+    c.fillRect(0, 0, w, h);
+
+    c.fillStyle = accentHi;
     c.fillRect(0, 0, w, 12);
 
-    // Corner badge
     const badgeH = 40;
-    const tagStr = styleIndex % 2 === 0 ? 'BREAKING // AI' : 'HOT SIGNAL';
+    const tagStr = styleIndex % 2 === 0 ? 'FOCUS // KEY' : 'CORE SIGNAL';
     c.font = `900 20px ${th.mono}`;
     const bw = Math.ceil(c.measureText(tagStr).width) + 32;
     roundedRectPath(c, pad, pad + 6, bw, badgeH, 8);
-    c.fillStyle = accentGold;
+    c.fillStyle = accentHi;
     c.fill();
-    c.fillStyle = '#0a0a0e';
+    c.fillStyle = th.onAccent;
     c.textAlign = 'left';
     c.textBaseline = 'middle';
     c.fillText(tagStr, pad + 16, pad + 6 + badgeH * 0.52);
 
-    // Rising trend arrow graphic in top-right
+    // 右上角趋势折线图标（无假数字）
     c.save();
     const ax = w - pad - 44;
     const ay = pad + 42;
-    c.strokeStyle = accentGold;
+    c.strokeStyle = accentHi;
     c.lineWidth = 7;
     c.lineCap = 'round';
     c.lineJoin = 'round';
@@ -1152,7 +1227,6 @@ function drawFrontEditorialCardCanvas(
     c.stroke();
     c.restore();
 
-    // Giant punchy cover headline
     const innerW = w - pad * 2;
     const headBase = Math.round(w * (shape === 'portrait' ? 0.138 : 0.118));
     let sz = headBase;
@@ -1169,36 +1243,34 @@ function drawFrontEditorialCardCanvas(
     c.textAlign = 'left';
     c.textBaseline = 'top';
     for (let i = 0; i < lines.length; i += 1) {
-      c.fillStyle = i === 0 ? accentGold : '#f8f9fc';
+      c.fillStyle = i === 0 ? accentHi : '#f8f8f8';
       c.fillText(lines[i], pad, startY + i * lh);
     }
 
-    // Sub-banner & mini sparkline footer
     const footY = h - pad - 76;
     roundedRectPath(c, pad, footY, innerW, 72, 12);
     c.fillStyle = 'rgba(255, 255, 255, 0.07)';
     c.fill();
-    c.strokeStyle = rgba(accentGold, 0.42);
+    c.strokeStyle = rgba(accentHi, 0.42);
     c.lineWidth = 2;
     c.stroke();
 
     c.font = `700 21px ${th.sans}`;
-    c.fillStyle = 'rgba(244, 246, 252, 0.9)';
+    c.fillStyle = 'rgba(245, 245, 245, 0.9)';
     c.textBaseline = 'middle';
-    const subL = wrapMixedLines(c, subSnip, innerW - 140, 1)[0] || subSnip;
+    const subL = wrapMixedLines(c, subSnip, innerW - 120, 1)[0] || subSnip;
     c.fillText(subL, pad + 18, footY + 36);
 
-    const pctVal = Math.round(hashRange(128, 486, seed, 'apct', styleIndex));
-    c.font = `900 24px ${th.mono}`;
-    c.fillStyle = accentGold;
+    c.font = `900 20px ${th.mono}`;
+    c.fillStyle = accentHi;
     c.textAlign = 'right';
-    c.fillText(`+${pctVal}%`, pad + innerW - 16, footY + 37);
+    c.fillText(`0${(styleIndex % 6) + 1}`, pad + innerW - 18, footY + 37);
   } else if (styleGroup === 1) {
-    // STYLE B: High-Saturation Deep Emerald / Deep Navy / Deep Burgundy Color-Block Data Card
+    // 风格 B：主题高对比色块卡（用真实语义标语替代假百分比）
     const palettes: [string, string, string][] = [
-      ['#0b4a39', '#05221b', '#5cf2b5'],
-      ['#102d66', '#071433', '#6bc4ff'],
-      ['#5c1024', '#26050e', '#ff8aa1'],
+      [mixCss('#101010', th.accent, 0.42, 1), '#080808', th.accent2],
+      [mixCss('#0e0e0e', th.accent2, 0.42, 1), '#070707', th.accent],
+      [mixCss('#141414', th.accent, 0.34, 1), '#090909', mixCss('#f5f5f5', th.accent2, 0.35, 1)],
     ];
     const [pTop, pBot, pHi] = palettes[Math.floor(styleIndex / 3) % palettes.length];
     const bg = c.createLinearGradient(0, 0, w, h);
@@ -1207,7 +1279,6 @@ function drawFrontEditorialCardCanvas(
     c.fillStyle = bg;
     c.fillRect(0, 0, w, h);
 
-    // Subtle precision grid
     c.strokeStyle = 'rgba(255, 255, 255, 0.07)';
     c.lineWidth = 1.5;
     for (let gx = pad; gx < w; gx += 48) {
@@ -1223,17 +1294,15 @@ function drawFrontEditorialCardCanvas(
       c.stroke();
     }
 
-    // Giant KPI metric number
-    const kpiList = ['+340%', '96.4%', 'TOP 01', '4.8X', '82.5%', '10X'];
-    const kpi = kpiList[styleIndex % kpiList.length];
-    const kpiSz = Math.round(w * (shape === 'portrait' ? 0.19 : 0.155));
+    const labelList = ['FOCUS', 'TREND', 'POINT', 'SIGNAL', 'BRIEF', 'INDEX'];
+    const kpi = labelList[styleIndex % labelList.length];
+    const kpiSz = Math.round(w * (shape === 'portrait' ? 0.145 : 0.12));
     c.font = `900 ${kpiSz}px ${th.mono}`;
     c.fillStyle = pHi;
     c.textAlign = 'left';
     c.textBaseline = 'top';
     c.fillText(kpi, pad, pad);
 
-    // Tag pill on top right
     roundedRectPath(c, w - pad - 118, pad + 6, 118, 36, 18);
     c.fillStyle = 'rgba(255, 255, 255, 0.16)';
     c.fill();
@@ -1241,12 +1310,11 @@ function drawFrontEditorialCardCanvas(
     c.fillStyle = '#ffffff';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText(`DATA 0${(styleIndex % 9) + 1}`, w - pad - 59, pad + 25);
+    c.fillText(`NODE 0${(styleIndex % 9) + 1}`, w - pad - 59, pad + 25);
 
-    // Bold title
     const innerW = w - pad * 2;
-    const titleY = pad + kpiSz + 14;
-    let tsz = Math.round(w * 0.088);
+    const titleY = pad + kpiSz + 18;
+    let tsz = Math.round(w * 0.092);
     let tLines: string[] = [];
     while (tsz >= 26) {
       c.font = `900 ${tsz}px ${th.sans}`;
@@ -1262,7 +1330,6 @@ function drawFrontEditorialCardCanvas(
       c.fillText(tLines[i], pad, titleY + i * Math.round(tsz * 1.2));
     }
 
-    // Mini real bar-chart strip at bottom
     const chartH = Math.max(82, Math.round(h * 0.24));
     const chartY = h - pad - chartH;
     const bars = 10;
@@ -1278,23 +1345,22 @@ function drawFrontEditorialCardCanvas(
       c.fill();
     }
   } else {
-    // STYLE C: Real Trending Feed / Hot-Search Ranking Card (Numbered 1-2-3, colored mini thumbs, real snippets)
+    // 风格 C：真实信息流清单卡（无编造热度数字）
     const isWarmDark = styleIndex % 2 === 0;
     const bg = c.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, isWarmDark ? '#181a24' : '#f4f0e8');
-    bg.addColorStop(1, isWarmDark ? '#0e1017' : '#e6dfd1');
+    bg.addColorStop(0, isWarmDark ? '#181818' : '#f2f2f2');
+    bg.addColorStop(1, isWarmDark ? '#0e0e0e' : '#e5e5e5');
     c.fillStyle = bg;
     c.fillRect(0, 0, w, h);
 
-    const inkMain = isWarmDark ? '#f5f7fc' : '#18181f';
-    const inkDim = isWarmDark ? 'rgba(218, 224, 238, 0.72)' : 'rgba(42, 42, 52, 0.72)';
-    const cardRowBg = isWarmDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(24, 24, 31, 0.07)';
+    const inkMain = isWarmDark ? '#f6f6f6' : '#181818';
+    const inkDim = isWarmDark ? 'rgba(224, 224, 224, 0.72)' : 'rgba(42, 42, 42, 0.72)';
+    const cardRowBg = isWarmDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(24, 24, 24, 0.07)';
 
-    // Header banner
     const hdrH = 68;
     const hdrGrad = c.createLinearGradient(0, 0, w, 0);
     hdrGrad.addColorStop(0, th.accent);
-    hdrGrad.addColorStop(1, mixCss(th.accent, '#220a14', 0.45, 1));
+    hdrGrad.addColorStop(1, mixCss(th.accent, '#101010', 0.45, 1));
     c.fillStyle = hdrGrad;
     c.fillRect(0, 0, w, hdrH);
 
@@ -1302,20 +1368,19 @@ function drawFrontEditorialCardCanvas(
     c.fillStyle = th.onAccent;
     c.textAlign = 'left';
     c.textBaseline = 'middle';
-    const hdrLabel = wrapMixedLines(c, data.searchQuery, w - pad * 2 - 110, 1)[0] || '热搜榜';
+    const hdrLabel = wrapMixedLines(c, data.searchQuery, w - pad * 2 - 110, 1)[0] || '要点汇总';
     c.fillText(hdrLabel, pad, hdrH * 0.52);
 
     c.font = `900 18px ${th.mono}`;
     c.textAlign = 'right';
-    c.fillText('LIVE TOP', w - pad, hdrH * 0.52);
+    c.fillText('LIVE FEED', w - pad, hdrH * 0.52);
 
-    // 3 Real Ranked Rows (zero gray bars!)
     const rowTop = hdrH + 20;
     const availH = h - rowTop - pad;
     const rowCount = 3;
     const rowGap = 14;
     const rowH = Math.floor((availH - rowGap * (rowCount - 1)) / rowCount);
-    const rankColors = ['#e63946', '#f4a261', '#2a9d8f'];
+    const rankColors = [th.accent, th.accent2, mixCss(th.accent, th.accent2, 0.5, 1)];
     const rowTexts = [mainSnip, subSnip, thirdSnip];
 
     for (let rIdx = 0; rIdx < rowCount; rIdx += 1) {
@@ -1324,7 +1389,6 @@ function drawFrontEditorialCardCanvas(
       c.fillStyle = cardRowBg;
       c.fill();
 
-      // Bold rank number block + mini color thumb
       const thumbS = Math.min(72, Math.max(46, rowH - 22));
       roundedRectPath(c, pad + 14, ry + (rowH - thumbS) * 0.5, thumbS, thumbS, 12);
       c.fillStyle = rankColors[rIdx];
@@ -1336,7 +1400,6 @@ function drawFrontEditorialCardCanvas(
       c.textBaseline = 'middle';
       c.fillText(String(rIdx + 1), pad + 14 + thumbS * 0.5, ry + rowH * 0.52);
 
-      // Headline + heat score
       const tx = pad + 28 + thumbS;
       const tw = w - pad * 2 - thumbS - 42;
       const fs = Math.max(20, Math.min(28, Math.round(rowH * 0.25)));
@@ -1354,16 +1417,14 @@ function drawFrontEditorialCardCanvas(
       c.font = `700 16px ${th.mono}`;
       c.fillStyle = inkDim;
       c.textBaseline = 'bottom';
-      const scoreW = Math.round(hashRange(240, 998, seed, 'hsw', styleIndex * 7 + rIdx));
-      c.fillText(`热度 ${scoreW}w · 实时飙升`, tx, ry + rowH - 10);
+      c.fillText(`KEY ITEM 0${rIdx + 1} · 重点聚焦`, tx, ry + rowH - 10);
     }
   }
 
   c.restore();
 
-  // Crisp subtle edge highlight border
   roundedRectPath(c, 3, 3, w - 6, h - 6, r);
-  c.strokeStyle = 'rgba(255, 240, 210, 0.36)';
+  c.strokeStyle = 'rgba(255, 255, 255, 0.36)';
   c.lineWidth = 4;
   c.stroke();
 
@@ -1393,8 +1454,8 @@ function drawFrontPhotoCardCanvas(
 
   // Sleek dark gallery mat behind the real photo
   const bg = c.createLinearGradient(0, 0, w, h);
-  bg.addColorStop(0, '#181a24');
-  bg.addColorStop(1, '#0b0c12');
+  bg.addColorStop(0, '#181818');
+  bg.addColorStop(1, '#0b0b0b');
   c.fillStyle = bg;
   c.fillRect(0, 0, w, h);
 
@@ -1407,7 +1468,7 @@ function drawFrontPhotoCardCanvas(
   };
 
   roundedRectPath(c, stageRect.x, stageRect.y, stageRect.w, stageRect.h, 14);
-  c.fillStyle = '#07080c';
+  c.fillStyle = '#070707';
   c.fill();
 
   if (loaded.img) {
@@ -1426,20 +1487,20 @@ function drawFrontPhotoCardCanvas(
     c.restore();
 
     roundedRectPath(c, fit.x, fit.y, fit.w, fit.h, 10);
-    c.strokeStyle = 'rgba(242, 211, 136, 0.5)';
+    c.strokeStyle = rgba(th.accent2, 0.5);
     c.lineWidth = 2;
     c.stroke();
   }
 
   // Corner index tag
   roundedRectPath(c, pad + 14, pad + 14, 96, 32, 8);
-  c.fillStyle = 'rgba(10, 10, 16, 0.82)';
+  c.fillStyle = 'rgba(10, 10, 10, 0.82)';
   c.fill();
   c.strokeStyle = rgba(th.accent, 0.78);
   c.lineWidth = 1.5;
   c.stroke();
   c.font = `900 16px ${th.mono}`;
-  c.fillStyle = '#f2d388';
+  c.fillStyle = th.accent2;
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   c.fillText(`IMG ${String(idx + 1).padStart(2, '0')}`, pad + 62, pad + 31);
@@ -1447,7 +1508,7 @@ function drawFrontPhotoCardCanvas(
   // Caption footer strip
   const fy = h - footerH - 4;
   c.font = `700 22px ${th.sans}`;
-  c.fillStyle = '#f3f5fa';
+  c.fillStyle = '#f5f5f5';
   c.textAlign = 'left';
   c.textBaseline = 'middle';
   const capLine = wrapMixedLines(c, caption, w - pad * 2 - 80, 1)[0] || caption;
@@ -1463,7 +1524,7 @@ function drawFrontPhotoCardCanvas(
 
   // Crisp metallic hairline border
   roundedRectPath(c, 3, 3, w - 6, h - 6, r);
-  c.strokeStyle = 'rgba(242, 211, 136, 0.62)';
+  c.strokeStyle = rgba(th.accent2, 0.62);
   c.lineWidth = 4;
   c.stroke();
 
@@ -1476,8 +1537,8 @@ function drawSparkSpriteCanvas(th: World): HTMLCanvasElement {
   canvas.height = 64;
   const c = canvas.getContext('2d')!;
   const grad = c.createRadialGradient(32, 32, 2, 32, 32, 30);
-  grad.addColorStop(0, 'rgba(255, 238, 194, 0.98)');
-  grad.addColorStop(0.38, mixCss('#e6485f', th.accent, 0.35, 0.55));
+  grad.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+  grad.addColorStop(0.38, rgba(th.accent, 0.55));
   grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
   c.fillStyle = grad;
   c.fillRect(0, 0, 64, 64);
@@ -1522,7 +1583,7 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
   const originX = fullBleed ? W * 0.5 - (stageLeft + stageW * 0.5) : 0;
   const originY = fullBleed ? stageTop + stageH * 0.5 - (top + H * 0.5) : 0;
   const inOp = s.f0 === 0 ? 1 : clamp01((f - s.t0) / Math.max(1, Math.min(10, s.t1 - s.t0)));
-  const outOp = 1 - clamp01((f - (s.f1 - 2)) / 8);
+  const outOp = 1 - clamp01((f - (s.f1 - 12)) / 10);
   const stageOp = fullBleed ? inOp * outOp : 1;
 
   const seed = `${s.id}:card_eruption`;
@@ -1553,22 +1614,26 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
     [gate, A, top, W, H]
   );
 
-  // Dark night studio backdrop opacity: smooth fade-in on entry & smooth 10-frame fade-out before exit
+  // 暗夜棚提前在翻页过场前平滑淡出，杜绝退场直角切边
   const studioIn =
     s.f0 === 0
       ? 1
       : clamp01((f - Math.min(s.t0, sceneData.litAt - 6)) / 10);
-  const studioOut = 1 - clamp01((f - (s.f1 - 10)) / 10);
+  const studioOut = 1 - clamp01((f - (s.f1 - 16)) / 12);
   const studioOp = fullBleed ? studioIn * studioOut : 0;
 
-  // Smoothly fade out 2D StationHead right as the 3D eruption begins (eruptAt - 4)
+  // 进场标题在暗夜棚上强制高对比亮色，爆发开始时平滑淡出
   const headOp = gate ? 1 : 1 - clamp01((f - (sceneData.eruptAt - 4)) / 8);
+  const headTh = React.useMemo<World>(
+    () => (gate || th.dark ? th : { ...th, ink: '#F5F5F5', inkDim: '#CCCCCC' }),
+    [gate, th]
+  );
 
-  // Dynamic dark spotlight studio CSS gradient (deep charcoal to ultra-dark theme crimson-spotlight)
+  // 真 9 套皮肤自适应暗夜聚光棚（纯黑炭底 + 当前主题 th.accent）
   const studioBgCss = React.useMemo(() => {
-    const spotCenter = mixCss('#290812', th.accent, 0.22, 0.96);
-    const spotMid = mixCss('#12060b', th.accent, 0.1, 0.98);
-    const spotEdge = '#050508';
+    const spotCenter = mixCss('#0b0b0b', th.accent, 0.28, 0.96);
+    const spotMid = mixCss('#080808', th.accent, 0.11, 0.98);
+    const spotEdge = '#050505';
     const cxPct = fullBleed ? (((stageW * 0.5 + originX) / stageW) * 100).toFixed(1) : '50';
     const cyPct = fullBleed ? (((stageH * 0.5 - originY) / stageH) * 100).toFixed(1) : '50';
     return `radial-gradient(ellipse 78% 72% at ${cxPct}% ${cyPct}%, ${spotCenter} 0%, ${spotMid} 42%, ${spotEdge} 100%)`;
@@ -1579,7 +1644,7 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
       const THREE = api.THREE!;
       const renderer = api.renderer!;
 
-      renderer.setClearColor(threeColor(THREE, '#050508'), 0);
+      renderer.setClearColor(threeColor(THREE, '#050505'), 0);
       renderer.setClearAlpha(0);
 
       const scene = new THREE.Scene();
@@ -1591,7 +1656,7 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
 
       // Exponential depth fog in !gate mode so distant cards sink smoothly into the dark abyss
       if (!gate) {
-        const fogCol = threeMixColor(THREE, '#060509', th.accent, 0.08);
+        const fogCol = threeMixColor(THREE, '#060606', th.accent, 0.08);
         scene.fog = new THREE.FogExp2(fogCol.getHex(), 0.27 / baseZ);
       } else {
         scene.fog = null;
@@ -1629,18 +1694,18 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
       // Real 3D Studio Lighting Rig (Ambient + Key Directional + Sweeping Point)
       // =========================================================================
       const ambientLight = new THREE.AmbientLight(
-        threeMixColor(THREE, '#d8d0e4', th.accent2, 0.14),
+        threeMixColor(THREE, '#d8d8d8', th.accent2, 0.14),
         gate ? 1.45 : 0.92
       );
       scene.add(ambientLight);
 
-      const keyLight = new THREE.DirectionalLight(0xfff4e2, gate ? 1.6 : 2.35);
+      const keyLight = new THREE.DirectionalLight(0xffffff, gate ? 1.6 : 2.35);
       keyLight.position.set(baseZ * 0.45, baseZ * 0.95, baseZ * 1.25);
       scene.add(keyLight);
 
       // Sweeping specular spotlight (decay = 0 so pixel-scale world coordinates receive crisp highlights)
       const sweepLight = new THREE.PointLight(
-        threeMixColor(THREE, '#ffd894', th.accent2, 0.25),
+        threeMixColor(THREE, th.accent2, th.accent2, 0.25),
         gate ? 0.6 : 2.45,
         0,
         0
@@ -1648,9 +1713,8 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
       sweepLight.position.set(-baseZ * 0.6, baseZ * 0.45, baseZ * 0.95);
       scene.add(sweepLight);
 
-      // Crimson studio under-bounce light rising from the glossy floor pool
       const floorBounceLight = new THREE.PointLight(
-        threeMixColor(THREE, '#d6203d', th.accent, 0.28),
+        threeMixColor(THREE, '#1a1a1a', th.accent, 0.85),
         gate ? 0 : 1.55,
         0,
         0
@@ -1700,7 +1764,7 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
       const phoneW = phoneH / 1.95;
       const phoneD = Math.max(12, phoneW * 0.088);
       const phoneCornerR = phoneW * 0.145;
-      const floorY = -phoneH * 0.58;
+      const floorY = -(isPortrait ? H * 0.46 : H * 0.48);
 
       // Build 3D Rounded Beveled Metallic Smartphone
       const phoneGroup = new THREE.Group();
@@ -1723,10 +1787,10 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
 
       const bodyMat = regMat(
         new THREE.MeshStandardMaterial({
-          color: threeMixColor(THREE, '#2e303a', '#d8b679', 0.16),
+          color: threeMixColor(THREE, '#303030', th.accent2, 0.16),
           roughness: 0.24,
           metalness: 0.54,
-          emissive: threeColor(THREE, '#140c10'),
+          emissive: threeColor(THREE, '#121212'),
           emissiveIntensity: 0.22,
         })
       );
@@ -1830,7 +1894,7 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
         new THREE.MeshStandardMaterial({
           map: floorTex,
           emissiveMap: floorTex,
-          emissive: threeMixColor(THREE, '#9c1730', th.accent, 0.25),
+          emissive: threeMixColor(THREE, '#121212', th.accent, 0.68),
           emissiveIntensity: 0.32,
           roughness: 0.22,
           metalness: 0.32,
@@ -1882,10 +1946,10 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
       // Shared metallic gold-bronze side edge material
       const cardEdgeMat = regMat(
         new THREE.MeshStandardMaterial({
-          color: threeMixColor(THREE, '#d6b064', th.accent2, 0.2),
+          color: threeMixColor(THREE, th.accent2, th.accent2, 0.2),
           roughness: 0.24,
           metalness: 0.48,
-          emissive: threeColor(THREE, '#4a2614'),
+          emissive: threeColor(THREE, '#222222'),
           emissiveIntensity: 0.25,
         })
       );
@@ -2090,7 +2154,7 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
       }
 
       const cardRigs: CardRig[] = [];
-      const vanguardCount = 12;
+      const vanguardCount = 16;
       const phoneSettledZ = -phoneH * 0.24;
       const settledCamZ = baseZ * 1.18;
 
@@ -2144,17 +2208,17 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
         let targetRot: THREE.Euler;
 
         if (isVanguard) {
-          // Face-Rush Vanguard Cards: blast straight past the camera lens perimeter in first 14 frames!
+          // Face-Rush Vanguard Cards: 贴近镜头边缘呼啸井喷掠过（加强冲击与虚化，绝不插地板）
           const vAng = (i / vanguardCount) * Math.PI * 2 + hashRange(-0.2, 0.2, seed, 'vang', i);
-          const apexDistZ = settledCamZ * hashRange(0.58, 0.74, seed, 'vapz', i);
-          const apexR = Math.min(stageW, stageH) * hashRange(0.24, 0.42, seed, 'vapr', i);
+          const apexDistZ = settledCamZ * hashRange(0.76, 0.9, seed, 'vapz', i);
+          const apexR = Math.min(stageW, stageH) * hashRange(0.22, 0.4, seed, 'vapr', i);
+          const minVangY = floorY + dims.h * 0.88 + 28;
           const apexX = Math.cos(vAng) * apexR * (isPortrait ? 0.95 : 1.35);
-          const apexY = Math.sin(vAng) * apexR * (isPortrait ? 1.3 : 0.88);
+          const apexY = Math.max(minVangY, Math.sin(vAng) * apexR * (isPortrait ? 1.25 : 0.88));
 
-          // Settle as bold framing foreground cards around viewport outer edge
           const rimX = Math.cos(vAng) * stageW * hashRange(0.46, 0.68, seed, 'vrx', i);
           const rimY = Math.max(
-            floorY + dims.h * 0.56,
+            minVangY,
             Math.sin(vAng) * stageH * hashRange(0.36, 0.56, seed, 'vry', i)
           );
           targetX = rimX;
@@ -2164,13 +2228,13 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
           p1 = new THREE.Vector3(apexX, apexY, apexDistZ);
           p2 = new THREE.Vector3(
             lerp(apexX, targetX, 0.62) + Math.cos(vAng) * stageW * 0.14,
-            lerp(apexY, targetY, 0.62),
+            Math.max(minVangY, lerp(apexY, targetY, 0.62)),
             lerp(apexDistZ, targetZ, 0.58)
           );
 
           delayF = hashRange(0, 4.2, seed, 'vdel', i);
           baseScale = hashRange(0.95, 1.24, seed, 'vsc', i);
-          rushPeakScale = hashRange(1.38, 1.72, seed, 'vrsc', i);
+          rushPeakScale = hashRange(1.55, 2.05, seed, 'vrsc', i);
           targetRot = new THREE.Euler(
             hashRange(-16, 16, seed, 'vtx', i) * DEG,
             -Math.sign(targetX || 1) * hashRange(14, 32, seed, 'vty', i) * DEG,
@@ -2204,10 +2268,10 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
             baseScale = hashRange(0.95, 1.48, seed, 'dsc', i);
           }
 
-          // Keep strictly above reflective floor
-          const minAirY = floorY + dims.h * baseScale * 0.62;
+          // Keep strictly above reflective floor (防空中卡落点插地板)
+          const minAirY = floorY + dims.h * baseScale * 0.8 + 32;
           if (targetY < minAirY) {
-            targetY = minAirY + hashRange(12, 95, seed, 'flift', i);
+            targetY = minAirY + hashRange(18, 105, seed, 'flift', i);
           }
 
           // Preserve clean hero sanctuary around the central smartphone so phone stays dramatic storm eye
@@ -2623,22 +2687,25 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
             floatY = flipPop * cr.cardH * 0.58;
           }
 
+          const rawY = posScratch.y + floatY;
+          const safeY =
+            cr.kind === 'floor'
+              ? rawY
+              : Math.max(floorY + cr.cardH * 0.72 + 22, rawY);
           cr.mesh.position.set(
             posScratch.x + floatX,
-            posScratch.y + floatY,
+            safeY,
             posScratch.z + floatZ
           );
           const finalScale = curScale * (1 + flipPop * 0.07);
           cr.mesh.scale.set(finalScale, finalScale, finalScale);
 
-          // Rotation: fierce tumble during eruption -> clean settle -> 180° wave assimilation flip!
           const tumbleDecay = 1 - smoothstep(0.0, 0.96, travelU);
           const rxBase = cr.targetRot.x + cr.spinTurns.x * tumbleDecay + breathRx;
           const ryBase = cr.targetRot.y + cr.spinTurns.y * tumbleDecay + breathRy;
           const rzBase = cr.targetRot.z + cr.spinTurns.z * tumbleDecay;
 
           if (cr.kind === 'floor') {
-            // In YXZ order, adding +PI to local X flips flat floor card cleanly from front-UP to back-UP!
             cr.mesh.rotation.set(rxBase + flipAngle, ryBase, rzBase, 'YXZ');
           } else {
             cr.mesh.rotation.set(rxBase, ryBase + flipAngle, rzBase, 'YXZ');
@@ -2647,10 +2714,12 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
           // Zero-cost Cinema Motion Blur & Shallow DOF Texture Switching (disabled in gate mode)
           if (!gate) {
             const camDist = camPos.distanceTo(cr.mesh.position);
+            const vanguardRushBlur = cr.kind === 'vanguard' && elapsed < 16;
             const wantsBlur =
-              speedMetric > 0.54 ||
-              camDist < camZBase * 0.46 ||
-              camDist > camZBase * 2.15;
+              vanguardRushBlur ||
+              speedMetric > 0.48 ||
+              camDist < camZBase * 0.5 ||
+              camDist > camZBase * 2.1;
             if (wantsBlur !== cr.isBlurred) {
               cr.isBlurred = wantsBlur;
               cr.mesh.material = wantsBlur ? cr.matPair.blurArr : cr.matPair.sharpArr;
@@ -2699,6 +2768,20 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
 
   return (
     <>
+      {!gate && studioOp > 0.005 && (
+        <div
+          style={{
+            position: 'absolute',
+            left: stageLeft - 240,
+            top: stageTop - 240,
+            width: stageW + 480,
+            height: stageH + 480,
+            background: studioBgCss,
+            opacity: studioOp,
+            pointerEvents: 'none',
+          }}
+        />
+      )}
       <div
         style={{
           position: 'absolute',
@@ -2711,17 +2794,6 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
           pointerEvents: 'none',
         }}
       >
-        {!gate && (
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              background: studioBgCss,
-              opacity: studioOp,
-              pointerEvents: 'none',
-            }}
-          />
-        )}
         <GLStage
           id={`${s.id}:card_eruption`}
           f={f}
@@ -2734,7 +2806,7 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
       </div>
       {headOp > 0.005 && (
         <div style={{ opacity: headOp, pointerEvents: 'none' }}>
-          <StationHead s={s} th={th} A={A} f={f} />
+          <StationHead s={s} th={headTh} A={A} f={f} />
         </div>
       )}
     </>
