@@ -143,34 +143,31 @@ class Plugin(BasePlugin):
 
         lit_at = t1
 
-        # 爆卡帧：先保底 >= 22 帧完整展示中心证物全貌（守红线 #5），优先对齐口播第二句或 burst.boom
-        default_erupt = t1 + max(24, int(dur * 0.24))
-        if c.prim == "burst" and isinstance(c.d, dict) and isinstance(c.d.get("boom"), (int, float)):
-            raw_erupt = int(c.d["boom"])
-        elif c.lines and len(c.lines) >= 2:
-            raw_erupt = int(c.cue(c.lines[1].get("text", ""), default_erupt))
-        else:
-            raw_erupt = default_erupt
-
-        erupt_min = t1 + 22
-        erupt_max = max(erupt_min, f1 - 70)
-        erupt_at = max(erupt_min, min(erupt_max, raw_erupt))
-
-        settle_at = min(erupt_at + 34, max(erupt_at + 18, f1 - 54))
-
-        # 翻转同化帧：优先对齐 burst.gather 或尾句口播，并保证最终态在 f1 - 30 前完成（守 §12 经验）
-        default_flip = settle_at + 8
+        # 先定翻转同化帧：优先严丝合缝对齐 burst.gather（或尾句口播），并保证最终态在 f1 - 28 前完成
+        erupt_min = t1 + 20  # 守红线 #4/#5：爆发前中心证物在手机屏内完整露脸 >= 20 帧
+        flip_min_abs = erupt_min + 24  # 保底爆发飞行 + 卡片露出 >= 30f（(flip+12)-(erupt+6) >= 30）
+        flip_max = max(flip_min_abs, f1 - 44)
+        default_flip = max(flip_min_abs, min(flip_max, t1 + int(dur * 0.56)))
         if c.prim == "burst" and isinstance(c.d, dict) and isinstance(c.d.get("gather"), (int, float)):
             raw_flip = int(c.d["gather"])
         elif c.lines and len(c.lines) >= 3:
             raw_flip = int(c.cue(c.lines[-1].get("text", ""), default_flip))
         else:
             raw_flip = default_flip
+        flip_at = max(flip_min_abs, min(flip_max, raw_flip))
 
-        flip_min = settle_at + 2
-        flip_max = max(flip_min, f1 - 48)
-        flip_at = max(flip_min, min(flip_max, raw_flip))
-        flip_done_at = min(flip_at + 24, max(flip_at + 12, f1 - 30))
+        # 再反推爆卡帧：不再无脑吃内置 burst 的 t1+4 假 boom；紧贴翻转前 24~28 帧爆发，不拖沓不干等
+        ideal_erupt = flip_at - 26
+        if c.lines and len(c.lines) >= 2:
+            line2_f = int(c.cue(c.lines[1].get("text", ""), ideal_erupt))
+            raw_erupt = line2_f if (erupt_min <= line2_f <= flip_at - 22) else ideal_erupt
+        else:
+            raw_erupt = ideal_erupt
+        erupt_max = max(erupt_min, flip_at - 24)
+        erupt_at = max(erupt_min, min(erupt_max, raw_erupt))
+
+        settle_at = min(erupt_at + 26, max(erupt_at + 18, flip_at - 2))
+        flip_done_at = min(flip_at + 24, max(flip_at + 14, f1 - 28))
 
         ov = ((c.unit.get("plugin") or {}).get("card_eruption") or {})
         unified_mode = bool(ov.get("unifiedMode", c.opts.get("unifiedMode", False)))

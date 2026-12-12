@@ -2822,7 +2822,7 @@ class Compiler:
         for k in range(1, len(st)):
             run = run + 1 if st[k]["prim"] == st[k - 1]["prim"] else 1
             if run > M["maxRun"]:
-                (self.errors if not pre[k]["explicit"] else self.warns).append(f"{st[k]['id']}: {st[k]['prim']} 连续 {run} 次（上限 {M['maxRun']}）")
+                self.errors.append(f"{st[k]['id']}: {st[k]['prim']} 连续 {run} 次（上限 {M['maxRun']}）")
         share = {}
         for s in st:
             share[s["prim"]] = share.get(s["prim"], 0) + s["f1"] - s["f0"]

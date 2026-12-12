@@ -458,9 +458,9 @@ function normalizeData(
   const flip = opts.flip !== false;
   const floorReflect = opts.floorReflect !== false;
   const unifiedMode =
-    typeof opts.unifiedMode === 'boolean'
-      ? opts.unifiedMode
-      : Boolean(raw.unifiedMode);
+    typeof raw.unifiedMode === 'boolean'
+      ? raw.unifiedMode
+      : Boolean(opts.unifiedMode);
 
   // Card count scaling: default 88; if backend sends 48..76, auto-scale into lush 84..94 density
   const rawCardCount = Number(opts.cardCount);
@@ -1009,7 +1009,7 @@ function drawAssimilatedBackCanvas(
     headMinSz,
     '900',
     th.sans,
-    5
+    6
   );
 
   const subMaxSz = Math.round(Math.min(w * 0.085, h * 0.075));
@@ -1880,6 +1880,22 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
       phoneAuraMesh.visible = !gate;
       phoneGroup.add(phoneAuraMesh);
 
+      // Front-glass eruption flash burst (reuses phoneAuraTex, zero extra VRAM)
+      const screenFlashGeo = regGeo(new THREE.PlaneGeometry(screenW * 1.35, screenH * 0.85));
+      const screenFlashMat = regMat(
+        new THREE.MeshBasicMaterial({
+          map: phoneAuraTex,
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      const screenFlashMesh = new THREE.Mesh(screenFlashGeo, screenFlashMat);
+      screenFlashMesh.position.set(0, 0, phoneD * 0.5 + bevelSize + 3.5);
+      screenFlashMesh.visible = !gate;
+      phoneGroup.add(screenFlashMesh);
+
       // =========================================================================
       // Dark Crimson Reflective Floor + Soft Phone Mirror Reflection
       // =========================================================================
@@ -2151,6 +2167,8 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
         floatPhase: number;
         floatAmp: number;
         cardH: number;
+        launchOffX: number;
+        launchOffY: number;
       }
 
       const cardRigs: CardRig[] = [];
@@ -2288,8 +2306,8 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
 
           // 3-Stream Forward Spiraling Vortex Control Points (erupt forward toward +Z, then fan out!)
           const spiralAng1 = angle - 0.75;
-          const forwardZ1 = baseZ * hashRange(0.32, 0.66, seed, 'p1z', i);
-          const rad1 = Math.min(stageW, stageH) * hashRange(0.18, 0.36, seed, 'p1r', i);
+          const forwardZ1 = baseZ * hashRange(0.46, 0.78, seed, 'p1z', i);
+          const rad1 = Math.min(stageW, stageH) * hashRange(0.08, 0.2, seed, 'p1r', i);
           p1 = new THREE.Vector3(
             Math.cos(spiralAng1) * rad1,
             Math.sin(spiralAng1) * rad1 + phoneH * 0.1,
@@ -2339,6 +2357,8 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
           floatPhase: hashRange(0, Math.PI * 2, seed, 'fph', i),
           floatAmp: hashRange(10, 24, seed, 'famp', i),
           cardH: dims.h * baseScale,
+          launchOffX: hashRange(-screenW * 0.3, screenW * 0.3, seed, 'lox', i),
+          launchOffY: hashRange(-screenH * 0.24, screenH * 0.2, seed, 'loy', i),
         });
       }
 
@@ -2375,9 +2395,9 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
         const baseScale = hashRange(0.76, 1.04, seed, 'flsc', fi);
 
         const p1 = new THREE.Vector3(
-          fx * 0.35,
-          phoneH * 0.12 + hashRange(-20, 60, seed, 'fp1y', fi),
-          baseZ * hashRange(0.24, 0.45, seed, 'fp1z', fi)
+          fx * 0.18,
+          phoneH * 0.08 + hashRange(-18, 48, seed, 'fp1y', fi),
+          baseZ * hashRange(0.38, 0.62, seed, 'fp1z', fi)
         );
         const p2 = new THREE.Vector3(
           lerp(p1.x, fx, 0.68),
@@ -2422,6 +2442,8 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
           floatPhase: hashRange(0, Math.PI * 2, seed, 'flph', fi),
           floatAmp: 3.5,
           cardH: dims.h * baseScale,
+          launchOffX: hashRange(-screenW * 0.26, screenW * 0.26, seed, 'flox', fi),
+          launchOffY: hashRange(-screenH * 0.22, screenH * 0.12, seed, 'floy', fi),
         });
       }
 
@@ -2601,12 +2623,21 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
         }
         if (!gate) {
           phoneAuraMat.opacity = (0.28 + 0.24 * introEase + phoneFlipPop * 0.38) * (0.88 + 0.12 * Math.sin(sweepT * 1.4));
+          if (fr >= sceneData.eruptAt && fr < sceneData.eruptAt + 12) {
+            const flU = clamp01((fr - sceneData.eruptAt) / 12);
+            screenFlashMat.opacity = Math.sin(Math.PI * flU) * 0.92;
+            const flSc = lerp(0.65, 1.55, easeOutCubic(flU));
+            screenFlashMesh.scale.set(flSc, flSc, 1);
+          } else {
+            screenFlashMat.opacity = 0;
+          }
         }
 
         // ---------------------------------------------------------------------
         // 4. 84~96 Cards: 3-Stream Vortex Eruption + Face-Rush + Radial Wave Flip + Zero-Cost Blur
         // ---------------------------------------------------------------------
-        p0Scratch.set(phoneGroup.position.x, phoneGroup.position.y, phoneGroup.position.z);
+        const screenFrontZ =
+          phoneGroup.position.z + (phoneD * 0.5 + bevelSize + cardThick + 10) * phoneScale;
 
         for (let i = 0; i < cardRigs.length; i += 1) {
           const cr = cardRigs[i];
@@ -2618,6 +2649,11 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
           }
 
           cr.mesh.visible = true;
+          p0Scratch.set(
+            phoneGroup.position.x + cr.launchOffX * phoneScale,
+            phoneGroup.position.y + cr.launchOffY * phoneScale,
+            screenFrontZ
+          );
           const elapsed = fr - launchF;
           let travelU: number;
           let speedMetric = 0;
@@ -2633,7 +2669,7 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
               travelU = re * 0.54;
               speedMetric = Math.sin(Math.PI * ru) * 1.15;
               const apexBell = Math.sin(Math.PI * smoothstep(0.08, 0.96, ru));
-              curScale = lerp(0.12, cr.baseScale, smoothstep(0, 0.35, ru)) * lerp(1, cr.rushPeakScale, apexBell);
+              curScale = lerp(0.3, cr.baseScale, smoothstep(0, 0.3, ru)) * lerp(1, cr.rushPeakScale, apexBell);
             } else {
               const su = clamp01((elapsed - rushDur) / Math.max(6, totalDur - rushDur));
               travelU = lerp(0.54, 1.0, easeOutCubic(su));
@@ -2645,7 +2681,7 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
             const rawU = clamp01(elapsed / cardDur);
             travelU = easeBurst(rawU);
             speedMetric = rawU < 1 ? Math.sin(Math.PI * Math.pow(rawU, 0.65)) : 0;
-            curScale = cr.baseScale * (0.08 + 0.92 * smoothstep(0, 0.28, rawU));
+            curScale = cr.baseScale * (0.26 + 0.74 * smoothstep(0, 0.24, rawU));
           }
 
           evalCubicBezier(posScratch, p0Scratch, cr.p1, cr.p2, cr.targetPos, travelU);
