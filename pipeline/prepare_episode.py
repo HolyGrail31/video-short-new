@@ -331,16 +331,24 @@ def build_clean_subtitles_from_script_and_srt(
     use_script = bool(script_text and len(strip_display_punctuation(script_text)) >= 10)
     source_text = script_text.strip() if use_script else srt_full
 
-    # 建立 source_text 中每个非空白字符到 srt_times 的时间映射
+    # 建立 source_text 中每个非空白字符到 srt_times 的时间映射（同时保留空行分段标记）
     src_pure_chars: List[str] = []
     space_before: List[bool] = []
+    para_before: List[bool] = []
     pending_space = False
+    nl_count = 0
     for ch in source_text:
-        if ch.isspace():
+        if ch == "\n":
+            nl_count += 1
+            pending_space = True
+            continue
+        if ch == "\r" or ch.isspace():
             pending_space = True
             continue
         space_before.append(pending_space)
+        para_before.append(nl_count >= 2)
         pending_space = False
+        nl_count = 0
         src_pure_chars.append(ch)
     src_joined = "".join(src_pure_chars)
 
@@ -378,35 +386,46 @@ def build_clean_subtitles_from_script_and_srt(
         src_joined = srt_full
         char_times = srt_times
         space_before = [False] * len(src_joined)
+        para_before = [False] * len(src_joined)
     if len(space_before) != len(src_joined):
         space_before = [False] * len(src_joined)
+    if len(para_before) != len(src_joined):
+        para_before = [False] * len(src_joined)
 
     # 按自然标点（，。！？；：、换行）把 src_joined 切成一个个语义完整的半句/整句（连同其字符起止下标）
-    raw_clauses: List[Tuple[str, int, int, bool]] = []
+    raw_clauses: List[Tuple[str, int, int, bool, bool]] = []
     cur_chars: List[str] = []
     cur_start_idx = -1
+    cur_starts_para = False
 
     for idx, ch in enumerate(src_joined):
         if ch in "，。！？；：、,!?;:\r\n":
             if cur_chars and cur_start_idx >= 0:
-                is_sentence_end = ch in "。！？!?\r\n"
-                raw_clauses.append(("".join(cur_chars), cur_start_idx, idx - 1, is_sentence_end))
+                is_sentence_end = ch in "。！？；!?;:\r\n"
+                raw_clauses.append(("".join(cur_chars), cur_start_idx, idx - 1, is_sentence_end, cur_starts_para))
                 cur_chars = []
                 cur_start_idx = -1
+                cur_starts_para = False
         else:
+            if para_before[idx] and cur_chars and cur_start_idx >= 0:
+                raw_clauses.append(("".join(cur_chars), cur_start_idx, idx - 1, True, cur_starts_para))
+                cur_chars = []
+                cur_start_idx = -1
+                cur_starts_para = False
             if cur_start_idx < 0:
                 cur_start_idx = idx
+                cur_starts_para = bool(para_before[idx])
             # 只在两个拉丁 / 数字记号之间保留原稿空格（"CA PVG-LAX Q100"），中文之间不加
             if cur_chars and space_before[idx] and _is_ascii_token(cur_chars[-1]) and _is_ascii_token(ch):
                 cur_chars.append(KEEP_SPACE)
             cur_chars.append(ch)
 
     if cur_chars and cur_start_idx >= 0:
-        raw_clauses.append(("".join(cur_chars), cur_start_idx, len(src_joined) - 1, True))
+        raw_clauses.append(("".join(cur_chars), cur_start_idx, len(src_joined) - 1, True, cur_starts_para))
 
     # 对每个自然半句做净除标点 + 超长温和语义二分，并映射回毫秒级时间戳
     clean_subtitles: List[Dict[str, Any]] = []
-    for clause_txt, st_i, ed_i, is_sent_end in raw_clauses:
+    for clause_txt, st_i, ed_i, is_sent_end, starts_para in raw_clauses:
         pure_clause = strip_display_punctuation(clause_txt)
         if not pure_clause:
             continue
@@ -439,6 +458,7 @@ def build_clean_subtitles_from_script_and_srt(
                 "duration": round(part_end - cursor_sec, 3),
                 "text": part.replace(KEEP_SPACE, " ").strip(),
                 "ends_sentence": bool(is_sent_end and is_last_part),
+                "starts_para": bool(starts_para and p_idx == 0),
             })
             cursor_sec = part_end
 
@@ -484,6 +504,7 @@ def repair_subtitle_timing(
             if (
                 (too_fast(cur) or too_fast(nxt))
                 and not cur.get("ends_sentence")
+                and not nxt.get("starts_para")
                 and joined_len <= max_chars
                 and float(nxt["start"]) - float(cur["end"]) <= join_gap
             ):
@@ -589,18 +610,35 @@ def group_subtitles_into_shot_segments(
         gap_to_next = (float(next_sub["start"]) - cur_end) if next_sub else 9.9
         ends_sent = bool(sub.get("ends_sentence"))
 
+        hit_para = bool(next_sub and next_sub.get("starts_para"))
         should_cut = False
         if next_sub is None:
             should_cut = True
+        elif hit_para:
+            should_cut = True
         elif cur_dur >= target_max_sec:
             should_cut = True
-        elif cur_dur >= target_ideal_sec and (ends_sent or gap_to_next >= 0.14):
+        elif cur_dur >= target_ideal_sec and (ends_sent or gap_to_next >= 0.35):
             should_cut = True
         elif cur_dur >= target_min_sec and ends_sent:
             should_cut = True
 
         if should_cut:
-            groups.append(cur_group)
+            prev_dur = (
+                float(groups[-1][-1]["end"]) - float(groups[-1][0]["start"])
+                if groups
+                else 99.0
+            )
+            if (
+                hit_para
+                and cur_dur < 3.2
+                and groups
+                and not cur_group[0].get("starts_para")
+                and prev_dur + cur_dur <= 10.5
+            ):
+                groups[-1].extend(cur_group)
+            else:
+                groups.append(cur_group)
             cur_group = []
             if next_sub is not None:
                 group_start = cur_end

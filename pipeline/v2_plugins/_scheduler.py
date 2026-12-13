@@ -388,6 +388,10 @@ class Menu:
                 continue
             if s["prim"] not in (e.get("slots") or []):
                 self.c.errors.append(f"{s['id']}: 插件 {pl['id']} 不能接管 {s['prim']}（slots {e.get('slots')}）")
+            if pl["id"] == "card_eruption":
+                fd = (pl.get("d") or {}).get("flipDoneAt")
+                if isinstance(fd, (int, float)) and s["f1"] - fd > int(2.5 * FPS):
+                    self.c.warns.append(f"{s['id']}: card_eruption 翻面定格后空悬 {(s['f1'] - fd) / FPS:.1f}s（>2.5s，建议将金句后新内容拆段或换用其他原语）")
             why = self._dyn_why(k, pl["id"], e, st, max(1, plan["durationInFrames"])) if pl.get("by") != "pin" else None
             if why and "相邻" not in why:
                 self.c.errors.append(f"{s['id']}: 插件 {pl['id']} 频控 / GL 预算违规：{why}")

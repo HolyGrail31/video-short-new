@@ -785,6 +785,140 @@ function drawEditorialHeroCardCanvas(
   roundedRectPath(c, 5, 5, canvasW - 10, canvasH - 10, radius);
   c.clip();
 
+  if (hasImg) {
+    // Image-first layout: photo fills ~76%–84% of card, caption condensed into crisp bottom strip
+    const padI = Math.round(canvasW * 0.026);
+    const topBarH = Math.max(8, Math.round(canvasW * 0.008));
+    const barGradI = c.createLinearGradient(0, 0, canvasW, 0);
+    barGradI.addColorStop(0, th.accent);
+    barGradI.addColorStop(0.65, th.accent2);
+    barGradI.addColorStop(1, rgba(th.accent2, 0.35));
+    c.fillStyle = barGradI;
+    c.fillRect(5, 5, canvasW - 10, topBarH);
+
+    const hasBodyI = node.body.trim().length > 0;
+    const captionH = hasBodyI
+      ? Math.max(118, Math.round(canvasH * 0.21))
+      : Math.max(80, Math.round(canvasH * 0.145));
+    const slotY = padI + topBarH + 4;
+    const slotH = Math.max(160, canvasH - slotY - captionH - padI);
+    const slotRect = {
+      x: padI,
+      y: slotY,
+      w: canvasW - padI * 2,
+      h: slotH,
+    };
+
+    roundedRectPath(c, slotRect.x, slotRect.y, slotRect.w, slotRect.h, Math.round(radius * 0.42));
+    c.fillStyle = th.dark ? rgba(th.bg0, 0.58) : mixCss(th.paper, th.bg1, 0.32, 0.55);
+    c.fill();
+    c.strokeStyle = rgba(subtleLine, th.dark ? 0.52 : 0.65);
+    c.lineWidth = 2;
+    c.stroke();
+
+    if (imgDims && imgDims[0] > 0 && imgDims[1] > 0) {
+      const insetI = 6;
+      const fit = containIn(
+        {
+          x: slotRect.x + insetI,
+          y: slotRect.y + insetI,
+          w: Math.max(20, slotRect.w - insetI * 2),
+          h: Math.max(20, slotRect.h - insetI * 2),
+        },
+        imgDims
+      );
+      const tick = 14;
+      c.strokeStyle = th.accent;
+      c.lineWidth = 3;
+      c.beginPath();
+      c.moveTo(fit.x - 3, fit.y + tick);
+      c.lineTo(fit.x - 3, fit.y - 3);
+      c.lineTo(fit.x + tick, fit.y - 3);
+      c.moveTo(fit.x + fit.w - tick, fit.y - 3);
+      c.lineTo(fit.x + fit.w + 3, fit.y - 3);
+      c.lineTo(fit.x + fit.w + 3, fit.y + tick);
+      c.moveTo(fit.x - 3, fit.y + fit.h - tick);
+      c.lineTo(fit.x - 3, fit.y + fit.h + 3);
+      c.lineTo(fit.x + tick, fit.y + fit.h + 3);
+      c.moveTo(fit.x + fit.w - tick, fit.y + fit.h + 3);
+      c.lineTo(fit.x + fit.w + 3, fit.y + fit.h + 3);
+      c.lineTo(fit.x + fit.w + 3, fit.y + fit.h - tick);
+      c.stroke();
+    }
+
+    const capTop = slotRect.y + slotRect.h + Math.round(padI * 0.35);
+    const capH = Math.max(60, canvasH - capTop - Math.round(padI * 0.45));
+    const capMidY = capTop + capH * 0.5;
+
+    c.strokeStyle = rgba(subtleLine, th.dark ? 0.5 : 0.72);
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(padI, capTop);
+    c.lineTo(canvasW - padI, capTop);
+    c.stroke();
+
+    // Compact left STEP pill
+    const pillH = Math.max(30, Math.min(46, Math.round(capH * (hasBodyI ? 0.34 : 0.48))));
+    const tagFs = Math.max(17, Math.round(pillH * 0.52));
+    c.font = `700 ${tagFs}px ${th.mono}`;
+    const tagTxt = node.tag.toUpperCase().slice(0, 12);
+    const tagW = Math.ceil(c.measureText(tagTxt).width) + Math.round(pillH * 0.75);
+    const pillY = hasBodyI ? capTop + Math.round(capH * 0.14) : Math.round(capMidY - pillH * 0.5);
+    roundedRectPath(c, padI, pillY, tagW, pillH, pillH * 0.24);
+    c.fillStyle = th.accent;
+    c.fill();
+    c.fillStyle = th.onAccent;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(tagTxt, padI + tagW * 0.5, pillY + pillH * 0.52);
+
+    // Compact right index stamp
+    const codeFs = Math.max(22, Math.min(38, Math.round(capH * (hasBodyI ? 0.28 : 0.42))));
+    c.font = `900 ${codeFs}px ${th.mono}`;
+    const codeStr = `${node.code}`;
+    const codeW = Math.ceil(c.measureText(codeStr).width) + 12;
+    c.fillStyle = th.dark ? th.accent2 : th.accent;
+    c.textAlign = 'right';
+    c.textBaseline = 'middle';
+    c.fillText(codeStr, canvasW - padI, hasBodyI ? pillY + pillH * 0.52 : capMidY);
+
+    // Compact headline (+ optional 1-line sub-body)
+    const txtX = padI + tagW + Math.round(canvasW * 0.018);
+    const txtMaxW = Math.max(160, canvasW - padI - codeW - 14 - txtX);
+    if (!hasBodyI) {
+      const tBase = Math.min(capH * 0.5, canvasW * 0.044);
+      const tFit = fitTextBlock(c, node.title, txtMaxW, 1, tBase, 24, '900', th.sans);
+      c.font = `900 ${tFit.fontSize}px ${th.sans}`;
+      c.fillStyle = titleCol;
+      c.textAlign = 'left';
+      c.textBaseline = 'middle';
+      c.fillText(tFit.lines[0] || node.title, txtX, capMidY);
+    } else {
+      const tBase = Math.min(capH * 0.34, canvasW * 0.038);
+      const tFit = fitTextBlock(c, node.title, txtMaxW, 1, tBase, 22, '900', th.sans);
+      c.font = `900 ${tFit.fontSize}px ${th.sans}`;
+      c.fillStyle = titleCol;
+      c.textAlign = 'left';
+      c.textBaseline = 'middle';
+      c.fillText(tFit.lines[0] || node.title, txtX, pillY + pillH * 0.52);
+
+      const bBase = Math.min(capH * 0.26, canvasW * 0.028);
+      const bFit = fitTextBlock(c, node.body, canvasW - padI * 2, 1, bBase, 19, '600', th.sans);
+      c.font = `600 ${bFit.fontSize}px ${th.sans}`;
+      c.fillStyle = bodyCol;
+      c.textAlign = 'left';
+      c.textBaseline = 'middle';
+      c.fillText(bFit.lines[0] || node.body, padI, capTop + capH * 0.78);
+    }
+
+    c.restore();
+    roundedRectPath(c, 5, 5, canvasW - 10, canvasH - 10, radius);
+    c.strokeStyle = rgba(borderCol, th.dark ? 0.78 : 0.92);
+    c.lineWidth = th.dark ? 4 : 5;
+    c.stroke();
+    return { canvas, imgSlot: slotRect };
+  }
+
   // Accent corner wash
   const washGrad = c.createLinearGradient(0, 0, canvasW * 0.8, canvasH * 0.45);
   washGrad.addColorStop(0, rgba(th.accent, th.dark ? 0.18 : 0.11));
@@ -1564,6 +1698,7 @@ const View: React.FC<PluginProps<InfoOceanCorridorData>> = ({ ctx, d }) => {
   const top = headH(A) + 16;
   const W = Math.max(64, box.w);
   const H = Math.max(64, box.h - top);
+  const dockH = !gate ? Math.max(64, box.h) : H;
   const bleedPad = 40;
   const fullBleed = !gate;
   const ox = A.safe.x + SPEC.pad;
@@ -1572,9 +1707,9 @@ const View: React.FC<PluginProps<InfoOceanCorridorData>> = ({ ctx, d }) => {
   const stageTop = fullBleed ? -oy - bleedPad : top;
   const stageW = fullBleed ? A.w + bleedPad * 2 : W;
   const stageH = fullBleed ? A.h + bleedPad * 2 : H;
-  // 将安全区中心 (W*0.5, top + H*0.5) 映射到全屏画布中心的偏移，确保停靠主卡绝不侵入 9:16 右侧交互区与底部字幕区
+  // 将安全内容盒中心映射到全屏画布中心（标题停靠前已淡出，释放顶部空间给大图，仍严格避开 9:16 交互区与底部字幕区）
   const originX = fullBleed ? W * 0.5 - (stageLeft + stageW * 0.5) : 0;
-  const originY = fullBleed ? stageTop + stageH * 0.5 - (top + H * 0.5) : 0;
+  const originY = fullBleed ? stageTop + stageH * 0.5 - box.h * 0.5 : 0;
   const inOp = s.f0 === 0 ? 1 : clamp01((f - s.t0) / Math.max(1, Math.min(10, s.t1 - s.t0)));
   const outOp = 1 - clamp01((f - (s.f1 - 2)) / 8);
   const stageOp = fullBleed ? inOp * outOp : 1;
@@ -1628,7 +1763,7 @@ const View: React.FC<PluginProps<InfoOceanCorridorData>> = ({ ctx, d }) => {
 
       // Safe-zone physical dimensions at the docked hero plane
       const safeW = W * visScale;
-      const safeH = H * visScale;
+      const safeH = dockH * visScale;
 
       const zStep = Math.max(baseZ * 1.48, safeW * 2.25);
       const totalDepth = Math.max(zStep, (sceneData.nodes.length - 1) * zStep);
@@ -1741,29 +1876,46 @@ const View: React.FC<PluginProps<InfoOceanCorridorData>> = ({ ctx, d }) => {
         const hasImg = Boolean(loaded);
         const posterMode = isShortPosterNode(node, hasImg);
 
-        // Adaptive compact dimensions strictly within the safe zone
+        // Adaptive dimensions strictly within the safe zone (image nodes maximize photo area & match image aspect ratio)
         let cardW: number;
         let cardH: number;
         if (posterMode) {
           if (isPortrait) {
-            cardW = safeW * 0.8;
+            cardW = safeW * 0.82;
             cardH = Math.min(safeH * 0.42, cardW * 0.78);
           } else if (isCompact) {
-            cardW = safeW * 0.7;
-            cardH = Math.min(safeH * 0.46, cardW * 0.68);
+            cardW = safeW * 0.76;
+            cardH = Math.min(safeH * 0.46, cardW * 0.66);
           } else {
-            cardW = Math.min(safeW * 0.56, safeH * 0.94);
-            cardH = cardW * 0.56;
+            cardW = Math.min(safeW * 0.62, safeH * 1.18);
+            cardH = cardW * 0.54;
+          }
+        } else if (hasImg && loaded) {
+          const imgAR = Math.max(0.7, Math.min(2.35, loaded.iw / Math.max(1, loaded.ih)));
+          const hasBodyI = node.body.trim().length > 0;
+          const capFrac = hasBodyI ? 0.21 : 0.145;
+          const maxW = safeW * (isPortrait ? 0.91 : isCompact ? 0.93 : 0.84);
+          const maxH = safeH * (isPortrait ? 0.74 : isCompact ? 0.84 : 0.9);
+          const innerWAtMax = maxW * 0.94;
+          const neededCardH = (innerWAtMax / imgAR + maxW * 0.058) / (1 - capFrac);
+          if (neededCardH <= maxH) {
+            cardW = maxW;
+            cardH = Math.max(maxH * 0.48, neededCardH);
+          } else {
+            cardH = maxH;
+            const availImgH = Math.max(120, cardH * (1 - capFrac) * 0.92);
+            const idealW = (availImgH * imgAR) / 0.94;
+            cardW = Math.min(maxW, Math.max(maxW * 0.56, idealW));
           }
         } else if (isPortrait) {
-          cardW = safeW * 0.82;
-          cardH = Math.min(safeH * (hasImg ? 0.6 : 0.5), cardW * (hasImg ? 1.18 : 0.92));
+          cardW = safeW * 0.84;
+          cardH = Math.min(safeH * 0.52, cardW * 0.9);
         } else if (isCompact) {
-          cardW = safeW * 0.74;
-          cardH = Math.min(safeH * (hasImg ? 0.62 : 0.54), cardW * (hasImg ? 0.92 : 0.74));
+          cardW = safeW * 0.78;
+          cardH = Math.min(safeH * 0.56, cardW * 0.74);
         } else {
-          cardW = Math.min(safeW * 0.6, safeH * 1.02);
-          cardH = cardW * (hasImg ? 0.74 : 0.6);
+          cardW = Math.min(safeW * 0.66, safeH * 1.18);
+          cardH = cardW * 0.58;
         }
 
         const sideSign = i % 2 === 0 ? firstSide : -firstSide;
@@ -1871,7 +2023,7 @@ const View: React.FC<PluginProps<InfoOceanCorridorData>> = ({ ctx, d }) => {
         group.add(backMesh);
 
         // 4. Main hero card texture (Poster mode vs Editorial/Media mode)
-        const canvasW = isPortrait ? 1024 : 1120;
+        const canvasW = isPortrait ? 1024 : hasImg ? 1280 : 1120;
         const canvasH = Math.max(320, Math.round(canvasW * ratioH));
         const cardDraw = posterMode
           ? drawPosterHeroCardCanvas(node, th, canvasW, canvasH, isPortrait)
@@ -1904,7 +2056,7 @@ const View: React.FC<PluginProps<InfoOceanCorridorData>> = ({ ctx, d }) => {
         let badgeBgMat: THREE.MeshBasicMaterial | null = null;
         let badgeImgMat: THREE.MeshBasicMaterial | null = null;
         if (loaded && cardDraw.imgSlot) {
-          const inset = 10;
+          const inset = 6;
           const fit = containIn(
             {
               x: cardDraw.imgSlot.x + inset,
@@ -1934,10 +2086,10 @@ const View: React.FC<PluginProps<InfoOceanCorridorData>> = ({ ctx, d }) => {
           group.add(imgMesh);
 
           if (loaded.badge) {
-            const padB = Math.max(4, planeW * 0.014);
-            const insetB = Math.max(8, planeW * 0.026);
+            const padB = Math.max(4, planeW * 0.011);
+            const insetB = Math.max(8, planeW * 0.018);
             const bFit = containIn(
-              { x: 0, y: 0, w: Math.max(16, planeW * 0.32 - padB * 2), h: Math.max(16, planeH * 0.24 - padB * 2) },
+              { x: 0, y: 0, w: Math.max(16, planeW * 0.26 - padB * 2), h: Math.max(16, planeH * 0.2 - padB * 2) },
               [loaded.badge.iw, loaded.badge.ih]
             );
             const plateW = bFit.w + padB * 2;
@@ -2722,6 +2874,7 @@ const View: React.FC<PluginProps<InfoOceanCorridorData>> = ({ ctx, d }) => {
     [
       W,
       H,
+      dockH,
       stageW,
       stageH,
       originX,

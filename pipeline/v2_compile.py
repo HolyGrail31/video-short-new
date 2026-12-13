@@ -757,8 +757,22 @@ def focus_rects(st, A, els):
         out.append((t1, body[0][0], "c"))
     elif prim == "evidence":
         n = len(d.get("imgs") or [])
-        for r in tail(n)[:1]:
-            out.append((t1, r, "c"))
+        shs = tail(n)
+        if d.get("spot") and shs:
+            for sp_ in d["spot"]:
+                rs = [shs[i] for i in sp_["i"] if i < len(shs)]
+                if not rs:
+                    continue
+                u = rs[0]
+                for r_ in rs[1:]:
+                    u = union(u, r_)
+                others = [shs[j] for j in range(len(shs)) if j not in sp_["i"]]
+                if any(overlap(u, o) > 1.0 for o in others):
+                    u = max(rs, key=lambda r_: r_[2] * r_[3])
+                out.append((sp_["f"], u, "c"))
+        else:
+            for r in shs[:1]:
+                out.append((t1, r, "c"))
     return out
 
 
@@ -1757,13 +1771,31 @@ class Compiler:
     def spot_order(self, ctx, imgs):
         """点名时刻：每格主体（含 2 字以上短名）在本段字幕里第一次出现的帧；首图（主图 / 荧光笔所在）不动，其余按点名先后排，让阅读顺序跟口播走"""
         T = ctx["T"]
+        all_keys = {
+            im.get("ent") or "": [sn for sn in VA.short_names(im.get("ent") or "") if len(sn) >= 2]
+            for im in imgs
+            if im.get("ent")
+        }
 
         def first(im):
-            for sn in VA.short_names(im.get("ent") or ""):
-                if len(sn) >= 2:
-                    f = T.cue(sn)
-                    if f is not None:
-                        return f - LEAD
+            ent = im.get("ent") or ""
+            keys = all_keys.get(ent) or []
+            for ln in T.lines:
+                txt = _clean(ln.get("text", ""))
+                if not txt or not any(k in txt for k in keys):
+                    continue
+                pos = min(txt.find(k) for k in keys if k in txt)
+                earlier = any(
+                    other != ent and any(0 <= txt.find(ok) < pos for ok in oks)
+                    for other, oks in all_keys.items()
+                )
+                if not earlier:
+                    return jround(max(float(ln["start"]), T.st) * FPS) - LEAD
+                break
+            for sn in keys:
+                f = T.cue(sn)
+                if f is not None:
+                    return f - LEAD
             return None
         fs = [first(im) for im in imgs]
         if len(imgs) > 2:
@@ -2221,6 +2253,10 @@ class Compiler:
                 cands = [(x[1], x[2], x[3]) for x in sorted([x for x in fr_list if x[0] <= f + 6], key=lambda x: -x[0])]
                 if solo:  # solo：屏上只有当前子画面，不能退到已切走的旧主体
                     cands = cands[:1]
+                elif prim == "evidence" and d.get("spot"):
+                    if not any(sp_["f"] <= f + 6 and sp_["to"] - f >= 18 for sp_ in d["spot"]):
+                        return None
+                    cands = cands[:1]
             else:
                 cands = [(rect, anchor, need)]
             fe = fe if fe is not None else f1
@@ -2268,6 +2304,8 @@ class Compiler:
             forced.add(slam_["until"])
         if prim == "evidence":
             forced.add(m_at)
+            if d.get("spot"):
+                forced |= {sp_["f"] for sp_ in d["spot"]}
         if prim == "burst":
             forced.add(d["gather"])
         cues = {x[0] for x in fr_list}

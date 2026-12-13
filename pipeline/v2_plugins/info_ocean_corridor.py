@@ -155,7 +155,9 @@ def _normalize_imgs(imgs: Any) -> List[Dict[str, Any]]:
     return out
 
 
-def _collect_all_imgs(c: SegCtx, max_hosts: Optional[int] = None) -> List[Dict[str, Any]]:
+def _collect_all_imgs(
+    c: SegCtx, max_hosts: Optional[int] = None, keep_ent: bool = False
+) -> List[Dict[str, Any]]:
     raw_list: List[Dict[str, Any]] = []
     seen = set()
 
@@ -252,6 +254,8 @@ def _collect_all_imgs(c: SegCtx, max_hosts: Optional[int] = None) -> List[Dict[s
         item = {"src": h["src"], "w": h["w"], "h": h["h"], "dark": h["dark"]}
         if h.get("badge"):
             item["badge"] = h["badge"]
+        if keep_ent and h.get("_ent"):
+            item["_ent"] = h["_ent"]
         out.append(item)
     return out
 
@@ -446,7 +450,9 @@ class Plugin(BasePlugin):
         if imgs and by != "pin":
             if len(imgs) > max_nodes:
                 return None
-            if len(imgs) * 50 + max(0, len(imgs) - 1) * 14 + 12 > dur_f:
+            n_total = max(len(imgs), len(flow_items) if prim == "flow" and len(flow_items) >= 2 else len(imgs))
+            n_text = max(0, n_total - len(imgs))
+            if len(imgs) * 48 + n_text * 14 + max(0, n_total - 1) * 14 + 12 > dur_f:
                 return None
         lines = getattr(c, "lines", None) or []
 
@@ -500,7 +506,7 @@ class Plugin(BasePlugin):
         mode = "chapter" if prim == "chapter" else "flow"
         flow_cnt = len(_extract_flow_items(getattr(c, "d", None))) if mode == "flow" else 4
         time_cap = max(1, (total_f - 12 + 14) // 64)
-        imgs = _collect_all_imgs(c, max_hosts=min(5, max(2, flow_cnt), time_cap))
+        imgs = _collect_all_imgs(c, max_hosts=min(5, max(2, flow_cnt), time_cap), keep_ent=True)
         lines = getattr(c, "lines", None) or []
 
         raw_specs: List[Dict[str, Any]] = []
@@ -527,6 +533,7 @@ class Plugin(BasePlugin):
                         "tag": item["tag"],
                         "title": item["title"],
                         "body": item["body"],
+                        "cue_text": item.get("cue_text", ""),
                         "cue_f": cue_f,
                     }
                 )
@@ -602,10 +609,55 @@ class Plugin(BasePlugin):
         raw_specs = raw_specs[:5]
         n = len(raw_specs)
 
-        # Assign real images onto front-row hero nodes
-        node_imgs: List[Optional[Dict[str, Any]]] = [
-            imgs[i] if i < len(imgs) else None for i in range(n)
+        # 按实体名精准配图（杜绝数组下标硬贴导致张冠李戴，同时保底受保护素材不丢失）
+        node_imgs: List[Optional[Dict[str, Any]]] = [None] * n
+        node_ents: List[str] = [""] * n
+        spec_texts = [
+            f"{sp.get('title', '')} {sp.get('body', '')} {sp.get('tag', '')} {sp.get('cue_text', '')}"
+            for sp in raw_specs
         ]
+        unmatched: List[Dict[str, Any]] = []
+
+        def _clean_img(im: Dict[str, Any]) -> Dict[str, Any]:
+            return {k: v for k, v in im.items() if k != "_ent"}
+
+        for im in imgs:
+            ent = str(im.get("_ent") or "").strip()
+            keys = [k for k in ([ent] + (VA.short_names(ent) if ent else [])) if len(k) >= 2]
+            hit = -1
+            if keys:
+                for j in range(n):
+                    if node_imgs[j] is None and any(k in spec_texts[j] for k in keys):
+                        hit = j
+                        break
+            if hit >= 0:
+                node_imgs[hit] = _clean_img(im)
+                node_ents[hit] = ent
+            else:
+                unmatched.append(im)
+
+        still_left: List[Dict[str, Any]] = []
+        for im in unmatched:
+            ent = str(im.get("_ent") or "").strip()
+            hit = -1
+            if ent:
+                for j in range(1, n):
+                    if node_imgs[j] is None and node_ents[j - 1] == ent:
+                        hit = j
+                        break
+            if hit >= 0:
+                node_imgs[hit] = _clean_img(im)
+                node_ents[hit] = ent
+            else:
+                still_left.append(im)
+
+        for im in still_left:
+            for j in range(n):
+                if node_imgs[j] is None:
+                    node_imgs[j] = _clean_img(im)
+                    break
+
+        imgs = [_clean_img(im) for im in imgs]
         has_img_flags = [im is not None for im in node_imgs]
         raw_cues = [_safe_int(sp["cue_f"], start_f) for sp in raw_specs]
 
