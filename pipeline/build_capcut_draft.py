@@ -523,23 +523,41 @@ def build_highlighted_subtitle_styles(
 
 
 def balance_lines(text: str, max_chars: int) -> str:
-    """P5.1：超过 max_chars（按视觉宽度，ASCII 计半字）时按行数均分折行，优先断在标点 / 空格后——不让末行只剩 1~2 个字"""
+    """P5.1：超过 max_chars（按视觉宽度，ASCII 计半字）时按行数均分折行，优先断在标点 / 空格后，且绝不劈断英文缩写、数字与百分比"""
     if not text or max_chars <= 0:
         return text
     vw = lambda s: sum(0.55 if ord(c) < 0x2e80 else 1.0 for c in s)  # noqa: E731
     total = vw(text)
     if total <= max_chars:
         return text
+    toks = re.findall(
+        r"[+\-−]?\d+(?:\.\d+)?(?:[~～\-—]\d+(?:\.\d+)?)?[%％]?|[A-Za-z0-9]+(?:[._\-/:][A-Za-z0-9]+)*[%％]?|[\s\S]",
+        text,
+    )
     n = int(-(-total // max_chars))
-    target = total / n
-    out, cur = [], ""
-    for i, ch in enumerate(text):
-        cur += ch
-        rest = text[i + 1:]
-        if len(out) < n - 1 and rest and (vw(cur) >= target - 0.5 and (ch in "，,。、；;：: " or vw(cur) >= target + 0.5 or vw(cur) >= max_chars)):
-            out.append(cur.rstrip())
-            cur = ""
-    out.append(cur)
+    out, idx = [], 0
+    for line_i in range(n):
+        if idx >= len(toks):
+            break
+        if line_i == n - 1:
+            out.append("".join(toks[idx:]).strip())
+            break
+        rem_lines = n - line_i
+        rem_w = sum(vw(t) for t in toks[idx:])
+        target = rem_w / rem_lines
+        best_j, best_sc, acc = idx + 1, 1e9, 0.0
+        for j in range(idx + 1, len(toks)):
+            acc += vw(toks[j - 1])
+            if acc > max_chars and j > idx + 1:
+                break
+            rest_w = rem_w - acc
+            over = max(0.0, rest_w - (rem_lines - 1) * max_chars)
+            bonus = 2.2 if (toks[j - 1] in "，,。、；;：: " and acc >= 3.0 and rest_w >= 2.0) else 0.0
+            sc = abs(acc - target) + over * 10.0 - bonus
+            if sc < best_sc:
+                best_sc, best_j = sc, j
+        out.append("".join(toks[idx:best_j]).strip())
+        idx = best_j
     return "\n".join(x for x in out if x)
 
 
@@ -644,10 +662,47 @@ def scan_brand_and_bgm(episode_dir: Path, no_bgm: bool = False, canvas: Optional
     intro_c: List[Path] = []
     outro_c: List[Path] = []
 
-    ep_name = episode_dir.name
-    customs_kws = ("报关", "1039", "9610", "外贸", "集装箱", "海运", "航运", "船司", "出口", "货代")
-    stock_kws = ("复盘", "量化", "股票", "a股", "打板", "交易")
-    is_customs = any(k in ep_name.lower() for k in customs_kws)
+    ep_name = episode_dir.name.lower()
+    customs_kws = (
+        "报关", "1039", "9610", "外贸", "集装箱", "集装", "海运", "航运",
+        "船司", "出口", "货代", "清关", "结汇", "退税", "买单", "出海", "fba", "佰仕嘉",
+    )
+    stock_kws = ("复盘", "量化", "股票", "a股", "打板", "交易", "etf", "大盘", "个股", "金融", "选股", "逍遥")
+    customs_file_kws = ("报关", "外贸", "货代", "出海", "佰仕嘉")
+    stock_file_kws = ("复盘", "量化", "股票", "a股", "打板", "交易", "金融", "逍遥")
+
+    hit_c = any(k in ep_name for k in customs_kws)
+    hit_s = any(k in ep_name for k in stock_kws)
+    channel = "customs" if (hit_c and not hit_s) else ("stock" if (hit_s and not hit_c) else "unknown")
+
+    if channel == "unknown":
+        sample_txt = ""
+        for fname in ("script.txt", "narrative.json"):
+            fp = episode_dir / fname
+            if fp.is_file():
+                for enc in ("utf-8-sig", "utf-8", "gb18030"):
+                    try:
+                        sample_txt = fp.read_text(encoding=enc)[:2000].lower()
+                        break
+                    except Exception:
+                        continue
+                if sample_txt:
+                    break
+        if sample_txt:
+            c_txt_kws = (
+                "报关", "外贸", "货代", "集装箱", "海运", "船司", "船东", "清关",
+                "出口", "结汇", "退税", "1039", "9610", "订舱", "提柜", "装柜", "目的港", "海运费", "滞箱费",
+            )
+            s_txt_kws = (
+                "a股", "复盘", "涨停", "跌停", "k线", "成交额", "主力", "龙虎榜",
+                "大盘", "板块", "仓位", "量化", "etf", "机构净买", "竞价", "选股",
+            )
+            c_score = sum(1 for k in c_txt_kws if k in sample_txt)
+            s_score = sum(1 for k in s_txt_kws if k in sample_txt)
+            if c_score > s_score and c_score >= 2:
+                channel = "customs"
+            elif s_score > c_score and s_score >= 2:
+                channel = "stock"
 
     for s_dir in (episode_dir, episode_dir.parent, brand_dir):
         if not s_dir.is_dir():
@@ -660,9 +715,13 @@ def scan_brand_and_bgm(episode_dir: Path, no_bgm: bool = False, canvas: Optional
             ext = p.suffix.lower()
             if ext in {".mp4", ".mov", ".mkv"}:
                 if is_shared_dir:
-                    if is_customs and any(k in stem for k in stock_kws):
+                    is_c_file = any(k in stem for k in customs_file_kws)
+                    is_s_file = any(k in stem for k in stock_file_kws)
+                    if channel == "customs" and is_s_file:
                         continue
-                    if (not is_customs) and any(k in stem for k in ("报关", "外贸")):
+                    if channel == "stock" and is_c_file:
+                        continue
+                    if channel == "unknown" and (is_c_file or is_s_file):
                         continue
                 if stem.startswith("intro") or "片头" in stem:
                     intro_c.append(p)

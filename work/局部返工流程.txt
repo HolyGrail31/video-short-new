@@ -1,0 +1,56 @@
+**对，换图就是看时间轴找站号。** 在剪映里看一眼画面在第几秒，去 `v2_report.md` 表格里对时间，最左边第一列就是 `st_xx`。
+*(小技巧：换图后也可以在 `v2_report.md` 里按 `Ctrl + F` 搜图片关键词，顺手确认它有没有在别的站当挂件，避免漏改。)*
+
+下面把你目前 V2 引擎里的**全部动效中英对照表**整理好了，直接复制到 `局部返工流程.txt` 备查即可：
+
+### 1. 外部 3D / 特效插件（8 个）
+
+| 英文名（`v2_report.md` 里搜这个） | 中文含义 |
+| --- | --- |
+| `card_eruption` | 3D 爆卡同化阵（手机喷卡 + 统一翻面） |
+| `info_ocean_corridor` | 3D 信息海洋长廊 |
+| `fisheye_mark` | 鱼眼透镜 + 黄笔标注 |
+| `prompt_typer` | AI 提示词 3D 打字机 |
+| `ruler_progress` | 标尺进度条 |
+| `colorize_reveal` | 黑白上色揭示 |
+| `dolly_illusion` | 推拉错觉（希区柯克变焦） |
+| `route_3d` | 3D 路径 / 路线图 |
+
+### 2. 内置基础原语（10 个）
+
+| 英文名 | 中文含义 |
+| --- | --- |
+| `evidence` | 证物展示（斜切 / 翻转 / 掉落入场） |
+| `verdict` | 结论 / 金句卡（可带挂件图） |
+| `mood` | 氛围全屏出血图 |
+| `checklist` | 清单列表卡 |
+| `flow` | 流程步骤卡 |
+| `notes` | 笔记 / 核心数值卡 |
+| `burst` | 多图聚拢爆发 |
+| `contrast` | 对比卡 |
+| `bars` | 柱状 / 条形对比图 |
+| `chapter` | 章节过场页 |
+
+
+理解完全正确。以后无论换图还是改代码，只需把下面命令里的 **`期号`** 和 **`st_站号`**（去当期 `v2_report.md` 表格里查）替换掉，按顺序跑完这 3 步，就只会重渲改动的那 1 块：
+
+**第 1 步：编译刷账本**
+
+```powershell
+python pipeline/v2_compile.py --episode "work/期号" --strict
+
+```
+
+**第 2 步：按站号贴通行证（放行目标块，锁死其余块）**
+
+```powershell
+python -c "import hashlib,json,pathlib,sys; sys.path.insert(0,'pipeline'); import v2_render as R; p=pathlib.Path('work/期号/v2_plan.json'); raw=p.read_bytes(); pl=json.loads(raw); bh=R.tree_hash([R.STUDIO/'src',R.STUDIO/'public'/'_v2']); ph=hashlib.md5(raw).hexdigest()[:12]; d=p.parent/'v2_render'; st=next(s for s in pl['stations'] if s['id']=='st_站号'); chunks=R.chunks_for(pl,1500); [(s.unlink(missing_ok=True), print(f'重渲 块{i} ({x}-{y})')) if (x<st['f1'] and y>=st['f0']) else (s.write_text(json.dumps({'fp':f'{ph}|{x}-{y}|{bh}','frames':y-x+1})), print(f'跳过 块{i} ({x}-{y})')) for i,(x,y) in enumerate(chunks,1) for s in [d/f'chunk_{i:02d}_{x:05d}-{y:05d}.json'] if (d/f'chunk_{i:02d}_{x:05d}-{y:05d}.mp4').is_file()]"
+
+```
+
+**第 3 步：彻底关掉剪映，再跑总装**（需要 BGM 就去掉末尾的 `--no-bgm`）
+
+```powershell
+python pipeline/build_capcut_draft.py --episode "work/期号" --engine v2 --no-bgm
+
+```

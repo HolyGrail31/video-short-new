@@ -1436,7 +1436,8 @@ function drawFrontPhotoCardCanvas(
   idx: number,
   shape: CardShapeKey,
   caption: string,
-  th: World
+  th: World,
+  cleanPhoto = false
 ): HTMLCanvasElement {
   const w = shape === 'landscape' ? 640 : 512;
   const h = shape === 'portrait' ? 680 : shape === 'square' ? 512 : 440;
@@ -1447,7 +1448,7 @@ function drawFrontPhotoCardCanvas(
   c.clearRect(0, 0, w, h);
 
   const r = 24;
-  const pad = 18;
+  const pad = cleanPhoto ? 12 : 18;
   roundedRectPath(c, 3, 3, w - 6, h - 6, r);
   c.save();
   c.clip();
@@ -1459,7 +1460,7 @@ function drawFrontPhotoCardCanvas(
   c.fillStyle = bg;
   c.fillRect(0, 0, w, h);
 
-  const footerH = 66;
+  const footerH = cleanPhoto ? 0 : 66;
   const stageRect = {
     x: pad,
     y: pad,
@@ -1472,8 +1473,9 @@ function drawFrontPhotoCardCanvas(
   c.fill();
 
   if (loaded.img) {
+    const inset = cleanPhoto ? 4 : 6;
     const fit = containIn(
-      { x: stageRect.x + 6, y: stageRect.y + 6, w: stageRect.w - 12, h: stageRect.h - 12 },
+      { x: stageRect.x + inset, y: stageRect.y + inset, w: stageRect.w - inset * 2, h: stageRect.h - inset * 2 },
       [loaded.w, loaded.h]
     );
     c.save();
@@ -1492,33 +1494,35 @@ function drawFrontPhotoCardCanvas(
     c.stroke();
   }
 
-  // Corner index tag
-  roundedRectPath(c, pad + 14, pad + 14, 96, 32, 8);
-  c.fillStyle = 'rgba(10, 10, 10, 0.82)';
-  c.fill();
-  c.strokeStyle = rgba(th.accent, 0.78);
-  c.lineWidth = 1.5;
-  c.stroke();
-  c.font = `900 16px ${th.mono}`;
-  c.fillStyle = th.accent2;
-  c.textAlign = 'center';
-  c.textBaseline = 'middle';
-  c.fillText(`IMG ${String(idx + 1).padStart(2, '0')}`, pad + 62, pad + 31);
+  if (!cleanPhoto) {
+    // Corner index tag
+    roundedRectPath(c, pad + 14, pad + 14, 96, 32, 8);
+    c.fillStyle = 'rgba(10, 10, 10, 0.82)';
+    c.fill();
+    c.strokeStyle = rgba(th.accent, 0.78);
+    c.lineWidth = 1.5;
+    c.stroke();
+    c.font = `900 16px ${th.mono}`;
+    c.fillStyle = th.accent2;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(`IMG ${String(idx + 1).padStart(2, '0')}`, pad + 62, pad + 31);
 
-  // Caption footer strip
-  const fy = h - footerH - 4;
-  c.font = `700 22px ${th.sans}`;
-  c.fillStyle = '#f5f5f5';
-  c.textAlign = 'left';
-  c.textBaseline = 'middle';
-  const capLine = wrapMixedLines(c, caption, w - pad * 2 - 80, 1)[0] || caption;
-  c.fillText(capLine, pad + 6, fy + footerH * 0.5);
+    // Caption footer strip
+    const fy = h - footerH - 4;
+    c.font = `700 22px ${th.sans}`;
+    c.fillStyle = '#f5f5f5';
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    const capLine = wrapMixedLines(c, caption, w - pad * 2 - 80, 1)[0] || caption;
+    c.fillText(capLine, pad + 6, fy + footerH * 0.5);
 
-  // Small gold live dot on right
-  c.beginPath();
-  c.arc(w - pad - 16, fy + footerH * 0.5, 6, 0, Math.PI * 2);
-  c.fillStyle = th.accent;
-  c.fill();
+    // Small gold live dot on right
+    c.beginPath();
+    c.arc(w - pad - 16, fy + footerH * 0.5, 6, 0, Math.PI * 2);
+    c.fillStyle = th.accent;
+    c.fill();
+  }
 
   c.restore();
 
@@ -2043,7 +2047,7 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
         const ratio = li.w / Math.max(1, li.h);
         const shape: CardShapeKey = ratio > 1.18 ? 'landscape' : ratio < 0.85 ? 'portrait' : 'square';
         const cap = sceneData.snippets[i % sceneData.snippets.length] || sceneData.searchQuery;
-        const sharpCanvas = drawFrontPhotoCardCanvas(li, i, shape, cap, th);
+        const sharpCanvas = drawFrontPhotoCardCanvas(li, i, shape, cap, th, sceneData.unifiedMode);
         const sharpTex = regTex(api.canvasTexture(sharpCanvas));
         const blurTex = regTex(api.canvasTexture(makeBlurredCanvas(sharpCanvas, 7)));
 
@@ -2091,8 +2095,9 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
         });
       }
 
+      const allPhotosFront = sceneData.unifiedMode && photoMatPairs.length > 0;
       const editorialMatPairs: CardMatPair[] = [];
-      const editorialPoolCount = 9;
+      const editorialPoolCount = allPhotosFront ? 0 : 9;
       for (let eIdx = 0; eIdx < editorialPoolCount; eIdx += 1) {
         const shape = shapeList[eIdx % shapeList.length];
         const sharpCanvas = drawFrontEditorialCardCanvas(eIdx, shape, sceneData, th, seed);
@@ -2179,6 +2184,9 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
       // Helper to pick material pair (guarantee every user photo appears prominently in readable foreground slots!)
       const photoAssignedIndices = new Set<number>();
       const pickMatPair = (idx: number, isFeaturedSlot: boolean): CardMatPair => {
+        if (allPhotosFront) {
+          return photoMatPairs[idx % photoMatPairs.length];
+        }
         if (isFeaturedSlot && photoMatPairs.length > 0) {
           for (let p = 0; p < photoMatPairs.length; p += 1) {
             if (!photoAssignedIndices.has(p)) {
@@ -2364,7 +2372,9 @@ const View: React.FC<PluginProps<CardEruptionData>> = ({ ctx, d }) => {
 
       // 2) 12~16 Floor Scattered Cards (flat/slightly tilted on the dark reflective floor, also wave-flipping!)
       for (let fi = 0; fi < sceneData.floorCards; fi += 1) {
-        const matPair = editorialMatPairs[(fi + 2) % editorialMatPairs.length];
+        const matPair = allPhotosFront
+          ? photoMatPairs[(fi + 1) % photoMatPairs.length]
+          : editorialMatPairs[(fi + 2) % editorialMatPairs.length];
         const geo = cardGeos[matPair.shape];
         const dims = shapeDims[matPair.shape];
 

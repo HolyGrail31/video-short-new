@@ -3024,18 +3024,38 @@ class Compiler:
         def probe(p, entries, extra=()):
             r = subprocess.run([FFPROBE_BIN, "-v", "error", *extra, "-show_entries", entries, "-of", "csv=p=0", str(p)], capture_output=True, text=True)
             return [x for x in r.stdout.strip().splitlines() if x.strip()]
-        n_src, n_prox = self.vframes(self.ep / "myvideo.mp4"), self.vframes(prox)  # P5.1：按视频流真实帧数（容器时长含音轨，会掩盖视频短 2 帧）
-        vd = n_src / FPS
+        def parse_fps(rows):
+            for row in rows or ():
+                tok = row.split(",")[0].strip()
+                if not tok or tok == "N/A":
+                    continue
+                try:
+                    num, den = (tok.split("/") + ["1"])[:2]
+                    val = float(num) / float(den)
+                    if 1.0 <= val <= 240.0:
+                        return val
+                except (ValueError, ZeroDivisionError):
+                    continue
+            return None
+
+        src_mp4 = self.ep / "myvideo.mp4"
+        n_src, n_prox = self.vframes(src_mp4), self.vframes(prox)  # P5.1：按视频流真实帧数与源帧率算时长（防容器音轨掩盖短帧，兼容 25/30/60fps）
+        src_fps = (
+            parse_fps(probe(src_mp4, "stream=avg_frame_rate", ("-select_streams", "v:0")))
+            or parse_fps(probe(src_mp4, "stream=r_frame_rate", ("-select_streams", "v:0")))
+            or float(FPS)
+        )
+        vd = n_src / src_fps
         ad = float(probe(self.ep / "voiceover.wav", "format=duration")[0])
         gd = total / FPS
         dmax = max(abs(vd - ad), abs(vd - gd)) * FPS
-        info = {"durations": [round(vd, 3), round(ad, 3), round(gd, 3)], "max_diff_f": round(dmax, 2), "proxy_frames": n_prox, "total": total}
+        info = {"durations": [round(vd, 3), round(ad, 3), round(gd, 3)], "src_fps": round(src_fps, 3), "max_diff_f": round(dmax, 2), "proxy_frames": n_prox, "total": total}
         if n_prox != total:
             self.errors.append(f"G-LIPSYNC: 出镜代理 {n_prox} 帧 ≠ 时间轴 {total} 帧")
         if dmax > 3 + 1e-6:
-            self.errors.append(f"G-LIPSYNC: myvideo 视频流 {n_src} 帧 / voiceover {ad:.3f}s / 时间轴 {gd:.3f}s 相差 {dmax:.1f} 帧 > 3 帧")
+            self.errors.append(f"G-LIPSYNC: myvideo 视频流 {n_src} 帧@{src_fps:g}fps ({vd:.3f}s) / voiceover {ad:.3f}s / 时间轴 {gd:.3f}s 相差 {dmax:.1f} 帧 > 3 帧")
         elif dmax > 1 + 1e-6:
-            self.warns.append(f"G-LIPSYNC: myvideo 视频流比配音短 {dmax:.0f} 帧（开头对齐，代理已末帧补齐到 {total} 帧）")
+            self.warns.append(f"G-LIPSYNC: myvideo 视频流与配音/时间轴相差 {dmax:.1f} 帧（开头对齐，代理已对齐到 {total} 帧）")
         rate = probe(prox, "stream=r_frame_rate", ("-select_streams", "v:0"))[0].split(",")[0]
         kf = [float(x.split(",")[0]) for x in probe(prox, "frame=pts_time", ("-select_streams", "v:0", "-skip_frame", "nokey", "-read_intervals", "%+3"))]
         gops = sorted({round((b - a) * FPS) for a, b in zip(kf, kf[1:])})
